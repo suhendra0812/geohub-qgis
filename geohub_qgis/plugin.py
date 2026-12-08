@@ -11,7 +11,7 @@ from qgis.PyQt.QtGui import QAction
 from qgis.PyQt.QtWidgets import QMenu, QMessageBox
 
 from .qgis_io.browser import GeoHubDataItemProvider, GeoHubGuiProvider
-from .qgis_io.dialogs import ConnectDialog
+from .qgis_io.dialogs import ConnectDialog, start_clone
 
 
 def plugin_version() -> str:
@@ -27,7 +27,6 @@ class GeoHubPlugin:
         self.connect_action: QAction | None = None
         self.about_action: QAction | None = None
         self.item_provider: GeoHubDataItemProvider | None = None
-        # Task 7 sets ``browser_gui_provider.clone_handler`` to wire *Clone untuk edit…*.
         self.browser_gui_provider: GeoHubGuiProvider | None = None
 
     def initGui(self):  # noqa: N802 - name required by QGIS
@@ -45,6 +44,7 @@ class GeoHubPlugin:
         self.item_provider = GeoHubDataItemProvider()
         QgsApplication.dataItemProviderRegistry().addProvider(self.item_provider)
         self.browser_gui_provider = GeoHubGuiProvider(self.iface, self.show_connect_dialog)
+        self.browser_gui_provider.clone_handler = lambda connection, asset: start_clone(self.iface, connection, asset)
         QgsGui.dataItemGuiProviderRegistry().addProvider(self.browser_gui_provider)
 
     def unload(self):

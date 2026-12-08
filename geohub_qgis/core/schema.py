@@ -8,7 +8,15 @@ from typing import Any, Literal
 
 FieldKind = Literal["text", "integer", "decimal", "boolean", "date", "datetime"]
 
-_KINDS = ("text", "integer", "decimal", "boolean", "date", "datetime")
+# Schema data types (including older names the server still accepts) -> kind.
+_ALIASES = {
+    "text": "text", "string": "text", "str": "text", "varchar": "text",
+    "integer": "integer", "int": "integer", "bigint": "integer", "smallint": "integer", "long": "integer",
+    "decimal": "decimal", "number": "decimal", "numeric": "decimal", "float": "decimal", "double": "decimal",
+    "real": "decimal",
+    "boolean": "boolean", "bool": "boolean",
+    "date": "date", "datetime": "datetime", "timestamp": "datetime",
+}  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -48,18 +56,19 @@ def field_specs(
         registered.add(name)
         if allowed is not None and name not in allowed:
             continue
-        kind = entry.get("dataType") or "text"
-        if kind not in _KINDS:
-            kind = "text"
+        kind = _ALIASES.get(str(entry.get("dataType") or "").lower(), "text")
         if kind == "date":
             kind = date_kind(row.get(name) for row in rows)
+        # The server stores `nullable` / `defaultValue`; `required` / `default` are accepted too.
+        required = entry["required"] if "required" in entry else not entry.get("nullable", True)
+        default = entry["default"] if "default" in entry else entry.get("defaultValue")
         specs.append(
             FieldSpec(
                 name=name,
                 kind=kind,
                 alias=entry.get("alias") or name,
-                required=bool(entry.get("required", False)),
-                default=entry.get("default"),
+                required=bool(required),
+                default=default,
                 domain=entry.get("domain"),
                 readonly=False,
             )
