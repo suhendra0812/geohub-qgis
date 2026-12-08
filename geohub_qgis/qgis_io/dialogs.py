@@ -571,7 +571,12 @@ def conflict_table(item: ConflictItem) -> list[tuple[str, str, str]]:
         deleted if item.server.get("deleted") else _geom_text(server_geom),
     )]  # fmt: skip
     for key in sorted(set(mine_props) | set(server_props)):
-        mine = deleted if item.mine is None else _value_text(mine_props.get(key))
+        if item.mine is None:
+            mine = deleted
+        elif key not in mine_props:
+            mine = "(tidak ada di clone)"  # kept as is on the server by either choice
+        else:
+            mine = _value_text(mine_props[key])
         server = deleted if item.server.get("deleted") else _value_text(server_props.get(key))
         rows.append((key, mine, server))
     return rows

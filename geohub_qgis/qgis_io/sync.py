@@ -37,6 +37,7 @@ from .clone import (
     _gpkg_layer,
     _id_index,
     _remove_gpkg,
+    clone_columns,
     clone_dataset,
     clone_layers,
     open_clone,
@@ -253,7 +254,19 @@ def pull_clone(path: str, client: GeoHubClient, feedback: QgsFeedback) -> PullRe
     # coming back: the server merged them, so its copy is the truth.
     plan = plan_pull(list(incoming.values()), baselines, locally)
     upserts = [{**(c.feature or {}), "id": c.id} for c in plan.upsert]
-    new_layers = write_rows(path, upserts, plan.delete, {c.id: c.version for c in plan.upsert})
+    # The clone's layers may stay in edit mode while this runs: a row saved
+    # after read_rows above is not overwritten but becomes a pull conflict.
+    late: list[str] = []
+    new_layers = write_rows(
+        path, upserts, plan.delete, {c.id: c.version for c in plan.upsert}, guard=baselines, held=late
+    )
+    if late:
+        held = set(late)
+        plan = PullPlan(
+            [c for c in plan.upsert if c.id not in held],
+            [g for g in plan.delete if g not in held],
+            plan.conflicts + [incoming[g] for g in late],
+        )
     feedback.setProgress(90)
     with closing(sqlite3.connect(path)) as db, db:
         _store_conflicts(db, [(c.id, server_record(c)) for c in plan.conflicts], "pull")
@@ -282,7 +295,10 @@ def resolve_conflict(path: str, geohub_id: str, keep: Literal["server", "mine"])
             feature = {"id": geohub_id, "geometry": server.get("geometry"), "properties": server.get("properties") or {}}
             write_rows(path, [feature], [], {geohub_id: version})
     elif keep == "mine":
-        base = keep_mine_baseline(geohub_id, server, set(open_clone(path).readonly_fields))
+        # Only the clone's columns: server properties it cannot hold must not be pushed as null.
+        mine = next((r for r in read_rows(path)[0] if r.geohub_id == geohub_id), None)
+        columns = set(mine.attrs) if mine is not None else clone_columns(path)
+        base = keep_mine_baseline(geohub_id, server, set(open_clone(path).readonly_fields), columns)
         with closing(sqlite3.connect(path)) as db, db:
             if base is None:
                 db.execute("DELETE FROM geohub_baseline WHERE geohub_id = ?", (geohub_id,))
@@ -448,8 +464,19 @@ def apply_write_access(path: str, project: QgsProject | None = None) -> None:
 
 
 def reload_clone_layers(path: str, project: QgsProject | None = None) -> None:
+    """Show the GeoPackage's current rows in the clone's project layers.
+
+    A layer in edit mode without unsaved edits leaves edit mode for the reload
+    and re-enters it, so it does not keep showing rows a sync replaced. A layer
+    with unsaved edits keeps its edit buffer (saving it later is a local edit).
+    """
     for layer in project_clone_layers(path, project):
-        if not layer.isEditable():
+        if layer.isEditable():
+            if not layer.isModified():
+                layer.rollBack(True)
+                layer.reload()
+                layer.startEditing()
+        else:
             layer.reload()
         layer.triggerRepaint()
 

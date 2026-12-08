@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from collections.abc import Mapping
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -316,6 +317,19 @@ def _column_kinds(layer) -> dict[str, str]:
     return kinds
 
 
+def clone_columns(path: str) -> set[str]:
+    """The clone's attribute columns (system columns left out), over all family layers."""
+    columns: set[str] = set()
+    with _gdal_exceptions():
+        ds = ogr.Open(path, 0)
+        try:
+            for name in clone_layers(path).values():
+                columns |= set(_column_kinds(ds.GetLayerByName(name))) - set(SYSTEM_COLUMNS)
+        finally:
+            ds = None
+    return columns
+
+
 def clone_layers(path: str) -> dict[str, str]:
     """family -> layer name of the clone layers in the GeoPackage at ``path``."""
     found: dict[str, str] = {}
@@ -466,7 +480,13 @@ def read_rows(path: str) -> tuple[list[LocalRow], dict[str, Baseline]]:
 
 
 def write_rows(
-    path: str, upserts: list[dict], deletes: list[str], versions: dict[str, int | None], baselines: bool = True
+    path: str,
+    upserts: list[dict],
+    deletes: list[str],
+    versions: dict[str, int | None],
+    baselines: bool = True,
+    guard: Mapping[str, Baseline] | None = None,
+    held: list[str] | None = None,
 ) -> list[str]:
     """Upsert GeoJSON features and delete rows by ``geohub_id``, then store baselines.
 
@@ -476,6 +496,12 @@ def write_rows(
     if missing). GeometryCollections are ignored. Properties without a column
     are not stored. Baselines are computed from the rows as read back; with
     ``baselines=False`` the baseline table is left alone.
+
+    ``guard`` protects local edits saved after the caller read the rows (the
+    layers may stay in edit mode while a pull runs): inside the write
+    transaction, a row with a ``guard`` baseline whose current hash no longer
+    matches it, or that is gone, is neither overwritten nor deleted; its id is
+    appended to ``held`` instead (a row already gone is fine to delete).
 
     Returns the names of the layers created for new geometry families; they
     are not added to any QGIS project.
@@ -488,14 +514,36 @@ def write_rows(
     touched: dict[str, LocalRow] = {}
     removed: list[str] = []
     index = _id_index(path, layers)
+    late: list[str] = []
     with _gdal_exceptions():
         ds = ogr.Open(path, 1)
         try:
             ds.StartTransaction()
             written: list[str] = []
             kinds: dict[str, dict[str, str]] = {}
+
+            def layer_kinds(name: str) -> dict[str, str]:
+                if name not in kinds:
+                    kinds[name] = _column_kinds(ds.GetLayerByName(name))
+                return kinds[name]
+
+            def edited_since_read(gid: str, gone_is_edit: bool) -> bool:
+                base = (guard or {}).get(gid)
+                if base is None:
+                    return False
+                at = index.get(gid)
+                current = ds.GetLayerByName(layers[at[0]]).GetFeature(at[1]) if at is not None else None
+                row = _read_row(current, layer_kinds(layers[at[0]]), "") if current is not None else None
+                if row is None or row.geohub_id != gid:
+                    return gone_is_edit
+                attrs = {k: v for k, v in row.attrs.items() if k not in readonly}
+                return row_hash(row.wkb, attrs) != base.hash
+
             for feature in upserts:
                 gid = str(feature["id"])
+                if edited_since_read(gid, gone_is_edit=True):
+                    late.append(gid)
+                    continue
                 geom = feature.get("geometry")
                 gtype = geom.get("type") if geom else None
                 fam = family(gtype)
@@ -513,9 +561,7 @@ def write_rows(
                     ds.GetLayerByName(layers[old[0]]).DeleteFeature(old[1])
                     old = None
                 out = layer.GetFeature(old[1]) if old is not None else ogr.Feature(layer.GetLayerDefn())
-                if layers[fam] not in kinds:
-                    kinds[layers[fam]] = _column_kinds(layer)
-                _fill(out, layer, kinds[layers[fam]], gid, versions.get(gid), geom, feature.get("properties") or {})
+                _fill(out, layer, layer_kinds(layers[fam]), gid, versions.get(gid), geom, feature.get("properties") or {})
                 if old is not None:
                     layer.SetFeature(out)
                 else:
@@ -523,19 +569,23 @@ def write_rows(
                 index[gid] = (fam, out.GetFID())
                 written.append(gid)
             for gid in deletes:
+                if edited_since_read(gid, gone_is_edit=False):
+                    late.append(gid)
+                    continue
                 old = index.pop(gid, None)
                 if old is not None:
                     ds.GetLayerByName(layers[old[0]]).DeleteFeature(old[1])
                 removed.append(gid)
-            ds.CommitTransaction()
-
+            # Read the written rows back before committing, so the baselines are
+            # what this call wrote even if another edit is saved right after.
             types = {**meta.layer_types, **new_types}
             for gid in written if baselines else []:
                 fam, fid = index[gid]
                 layer = ds.GetLayerByName(layers[fam])
-                row = _read_row(layer.GetFeature(fid), kinds[layers[fam]], types.get(fam, ""))
+                row = _read_row(layer.GetFeature(fid), layer_kinds(layers[fam]), types.get(fam, ""))
                 if row is not None:
                     touched[gid] = row
+            ds.CommitTransaction()
         finally:
             ds = None
 
@@ -551,6 +601,8 @@ def write_rows(
         )
         if new_types:
             _put_meta(db, {"layer_types": json.dumps({**meta.layer_types, **new_types})})
+    if held is not None:
+        held.extend(late)
     for name in new_layers:
         _copy_form_config(path, next(n for n in layers.values() if n not in new_layers), name)
     return new_layers

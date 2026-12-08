@@ -7,6 +7,8 @@ Feature with ``id``, ``version``, ``deleted``, ``geometry`` and ``properties``.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from .changes import Baseline
 from .pull import Incoming
 
@@ -32,22 +34,31 @@ def server_version(server: dict) -> int:
     return int(server.get("version") or 0)
 
 
-def keep_mine_baseline(geohub_id: str, server: dict, readonly: set[str]) -> Baseline | None:
+def keep_mine_baseline(
+    geohub_id: str, server: dict, readonly: set[str], columns: Iterable[str]
+) -> Baseline | None:
     """Baseline after *Pakai versi saya*: the server's copy at the server's version.
 
     The local row stays pending, and the next push sends every attribute in
     which it differs from the server copy (plus its geometry) with the server
     version as ``base_version``: an intentional overwrite that leaves the
-    server equal to the local row. (Keeping the old props would push only the
-    locally edited attributes, and attributes changed only on the server would
-    silently differ between the clone and the server afterwards.) The empty
-    hash never matches, so the row stays pending even if it equals the copy.
-    Read-only fields are left out: they are never pushed.
+    server equal to the local row for the fields the clone holds. (Keeping the
+    old props would push only the locally edited attributes, and attributes
+    changed only on the server would silently differ between the clone and the
+    server afterwards.) The empty hash never matches, so the row stays pending
+    even if it equals the copy.
+
+    ``columns`` are the clone's attribute columns (the local row's ``attrs``
+    keys). Server properties the clone cannot hold (dropped reserved names,
+    properties added after cloning) are left out, so the push never sends them
+    as ``null`` and other users' values stay. Read-only fields are left out
+    too: they are never pushed.
 
     If the server deleted the row, the baseline is dropped instead: the row is
     then pushed as a create with all its attributes, which recreates it.
     """
     if server_deleted(server):
         return None
-    props = {k: v for k, v in (server.get("properties") or {}).items() if k not in readonly}
+    keep = set(columns) - set(readonly)
+    props = {k: v for k, v in (server.get("properties") or {}).items() if k in keep}
     return Baseline(geohub_id, server_version(server), "", props)

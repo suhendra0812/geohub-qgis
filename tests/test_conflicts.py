@@ -15,11 +15,21 @@ def test_server_record_from_pull_change():
 
 def test_keep_mine_rebases_on_server_copy_without_readonly_fields():
     server = {"version": 5, "deleted": False, "properties": {"n": 1, "m": "srv", "extra": "ro"}}
-    assert keep_mine_baseline("a", server, {"extra"}) == Baseline("a", 5, "", {"n": 1, "m": "srv"})
+    assert keep_mine_baseline("a", server, {"extra"}, ["n", "m", "extra"]) == Baseline("a", 5, "", {"n": 1, "m": "srv"})
+
+
+def test_keep_mine_leaves_server_only_properties_alone():
+    # GEOM was dropped as a reserved name at clone time; "baru" was added on the server later.
+    server = {"version": 5, "properties": {"n": 1, "m": "srv", "GEOM": "x", "baru": "lain"}}
+    base = keep_mine_baseline("a", server, set(), ["n", "m"])
+    assert base == Baseline("a", 5, "", {"n": 1, "m": "srv"})
+    row = LocalRow("a", b"g", None, {"n": 2, "m": "srv"}, None, "Point")
+    (change,) = detect_changes([row], {"a": base}, set())
+    assert change.changed_props == {"n": 2}
 
 
 def test_keep_mine_pushes_every_differing_attribute():
-    base = keep_mine_baseline("a", {"version": 5, "properties": {"n": 1, "m": "srv"}}, set())
+    base = keep_mine_baseline("a", {"version": 5, "properties": {"n": 1, "m": "srv"}}, set(), ["n", "m"])
     row = LocalRow("a", b"g", None, {"n": 1, "m": "mine"}, None, "Point")
     (change,) = detect_changes([row], {"a": base}, set())
     assert change.kind == "update" and change.base_version == 5 and change.changed_props == {"m": "mine"}
@@ -28,7 +38,7 @@ def test_keep_mine_pushes_every_differing_attribute():
 
 
 def test_keep_mine_on_server_delete_drops_baseline():
-    assert keep_mine_baseline("a", {"version": 5, "deleted": True}, set()) is None
+    assert keep_mine_baseline("a", {"version": 5, "deleted": True}, set(), ["n"]) is None
 
 
 def test_change_counts():

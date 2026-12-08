@@ -327,6 +327,31 @@ def run(base: str, key: str, okey: str, rokey: str | None, imported: str | None,
     check(srv[empat]["feature"]["properties"]["nama"] == "Empat" and srv[empat]["feature"]["properties"]["n"] == 7,
           "keep mine: server now equals the local row")
 
+    # ================================================================ keep mine keeps server-only properties
+    vs1 = srv[satu]["version"]
+    r = other_push(base, okey, ds, [{"op": "upsert", "id": satu, "base_version": vs1, "properties": {"nama": "Satu lain"}}])
+    check(r[0]["status"] == "ok", "other user edits Satu again")
+    edit(path, point_layer, satu, {"n": 43})
+    result = sync.push_clone(path, client, QgsFeedback())
+    check([g for g, _ in result.conflicts] == [satu], "push conflict on Satu (server has GEOM, the clone has no column)")
+    item = next(i for i in sync.list_conflicts(path) if i.geohub_id == satu)
+    check(("GEOM", "(tidak ada di clone)", "bentrok") in conflict_table(item),
+          "conflict dialog marks a server-only property as not in the clone")
+    sync.resolve_conflict(path, satu, "mine")
+    changes, _ = sync.pending_changes(path)
+    check(len(changes) == 1 and changes[0].changed_props == {"nama": "Satu oleh lain", "n": 43},
+          f"keep mine: GEOM not pending ({changes[0].changed_props if changes else None})")
+    result = sync.push_clone(path, client, QgsFeedback())
+    srv = server_state(base, key, ds)
+    props = srv[satu]["feature"]["properties"]
+    check([g for g, _ in result.accepted] == [satu] and props.get("GEOM") == "bentrok"
+          and props.get("nama") == "Satu oleh lain" and props.get("n") == 43,
+          f"keep mine: server-only GEOM kept, clone fields overwritten ({props})")
+    edit(path, point_layer, satu, {"n": 1})
+    result = sync.push_clone(path, client, QgsFeedback())
+    srv = server_state(base, key, ds)
+    check([g for g, _ in result.accepted] == [satu] and srv[satu]["feature"]["properties"]["n"] == 1, "Satu n back to 1")
+
     # ================================================================ pull
     project_layers = clone_mod.add_clone_to_project(path, project)
     check(len(project_layers) == 2, "clone added to the project")
@@ -368,6 +393,58 @@ def run(base: str, key: str, okey: str, rokey: str | None, imported: str | None,
     again = sync.pull_clone(path, client, QgsFeedback())
     check(not again.conflicts and sync.pending_changes(path) == ([], []), "pull after push: no conflicts, nothing pending")
 
+    # ================================================================ edit saved while a pull runs
+    line_layer = next(n for n in pulled.new_layers if n.endswith("_garis"))
+    srv = server_state(base, key, ds)
+    r = other_push(base, okey, ds, [
+        {"op": "upsert", "id": satu, "base_version": srv[satu]["version"], "properties": {"n": 500}},
+        {"op": "delete", "id": line_id, "base_version": srv[line_id]["version"]},
+        {"op": "upsert", "id": empat, "base_version": srv[empat]["version"], "properties": {"n": 501}},
+    ])
+    check([x["status"] for x in r] == ["ok"] * 3, "other user: update Satu and Empat, delete the line")
+    real_read_rows = sync.read_rows
+    hooked: list[str] = []
+
+    def read_then_edit(p):
+        out = real_read_rows(p)
+        if not hooked:  # the user saves edits after the pull read the rows, before it writes
+            hooked.append(p)
+            edit(path, point_layer, satu, {"nama": "Satu saat ambil"})
+            edit(path, line_layer, line_id, {"n": 88})
+        return out
+
+    poly_project = next(lyr_ for lyr_ in sync.project_clone_layers(path, project) if poly_layer in lyr_.source())
+    poly_project.startEditing()  # an open edit session without unsaved edits, as after "Simpan edit sekarang?"
+    sync.read_rows = read_then_edit
+    try:
+        raced = sync.pull_clone(path, client, QgsFeedback())
+    finally:
+        sync.read_rows = real_read_rows
+    names = by_name(path)
+    check(bool(hooked) and sorted(c.id for c in raced.conflicts) == sorted([satu, line_id]),
+          f"edits saved during the pull become pull conflicts ({[c.id for c in raced.conflicts]})")
+    check("Satu saat ambil" in names and names["Satu saat ambil"].attrs["n"] == 100, "Satu: local edit not overwritten")
+    check(names.get("Garis lain") is not None and names["Garis lain"].attrs["n"] == 88, "line: edited row not deleted")
+    check(names["Empat"].attrs["n"] == 501 and empat in {c.id for c in raced.upsert}, "untouched row still pulled")
+    stored = {g: s_ for g, s_, _ in table(path, "SELECT geohub_id, source, server FROM geohub_conflicts")}
+    check(stored == {satu: "pull", line_id: "pull"}, f"late conflicts stored with source pull ({stored})")
+    _, b = clone_mod.read_rows(path)
+    check(b[satu].version == srv[satu]["version"] and b[empat].version == srv[empat]["version"] + 1,
+          "baseline of the edited row not reset to the server copy")
+    changes, held = sync.pending_changes(path)
+    check(not changes and held == sorted([satu, line_id]), f"both edits pending, held by their conflicts ({held})")
+    sync.reload_clone_layers(path, project)
+    shown = {f_["geohub_id"]: f_["n"] for f_ in poly_project.getFeatures()}
+    check(poly_project.isEditable() and shown.get(empat) == 501,
+          f"editable layer reloaded after the pull, still in edit mode ({shown.get(empat)})")
+    poly_project.rollBack()
+    sync.resolve_conflict(path, satu, "server")
+    sync.resolve_conflict(path, line_id, "server")
+    names = by_name(path)
+    check(names["Satu oleh lain"].attrs["n"] == 500 and "Garis lain" not in names
+          and sync.pending_changes(path) == ([], []), "late conflicts resolved with the server copy")
+    srv = server_state(base, key, ds)
+
     # ================================================================ re-clone carries pending edits
     vs_now = srv[satu]["version"]
     edit(path, point_layer, satu, {"n": 101})                        # will conflict: server moves below
@@ -403,7 +480,7 @@ def run(base: str, key: str, okey: str, rokey: str | None, imported: str | None,
     sync.resolve_conflict(path, satu, "server")
     check(sync.pending_changes(path) == ([], []), "nothing pending after resolving")
     readd = clone_mod.add_clone_to_project(path, project)
-    check(len(readd) == 3, "re-cloned layers added back")
+    check(len(readd) == len(clone_mod.clone_layers(path)) == 2, "re-cloned layers added back (the line was deleted)")
     sync.remove_clone_from_project(path, project)
 
     # ================================================================ interrupted push (> 1000 ops)
