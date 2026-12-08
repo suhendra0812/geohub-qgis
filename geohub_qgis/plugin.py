@@ -7,11 +7,10 @@ from pathlib import Path
 
 from qgis.core import Qgis, QgsApplication, QgsProject
 from qgis.gui import QgsGui
-from qgis.PyQt.QtGui import QAction
-from qgis.PyQt.QtWidgets import QMenu, QMessageBox
+from qgis.PyQt.QtWidgets import QAction, QMenu, QMessageBox
 
 from .qgis_io.browser import GeoHubDataItemProvider, GeoHubGuiProvider
-from .qgis_io.clone import CLONE_PROPERTY, open_clone
+from .qgis_io.clone import layer_clone_path, open_clone
 from .qgis_io.dialogs import ConnectDialog, show_conflicts, start_clone, start_pull, start_push, start_reclone
 from .qgis_io.sync import project_clone_paths
 
@@ -113,7 +112,7 @@ class GeoHubPlugin:
 
     def _register_layers(self, layers) -> None:
         for layer in layers:
-            if layer.customProperty(CLONE_PROPERTY):
+            if layer_clone_path(layer):
                 for action in self.sync_actions():
                     self.iface.addCustomActionForLayer(action, layer)
         self._update_actions()
@@ -121,7 +120,7 @@ class GeoHubPlugin:
     def current_clone(self) -> str | None:
         """The active layer's clone, else the only clone in the project."""
         layer = self.iface.activeLayer()
-        path = layer.customProperty(CLONE_PROPERTY) if layer is not None else None
+        path = layer_clone_path(layer) if layer is not None else None
         if path:
             return path
         paths = project_clone_paths()

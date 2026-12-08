@@ -7,9 +7,11 @@ Feature with ``id``, ``version``, ``deleted``, ``geometry`` and ``properties``.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 from .changes import Baseline
+from .layout import cell_value
 from .pull import Incoming
 
 
@@ -35,7 +37,12 @@ def server_version(server: dict) -> int:
 
 
 def keep_mine_baseline(
-    geohub_id: str, server: dict, readonly: set[str], columns: Iterable[str]
+    geohub_id: str,
+    server: dict,
+    readonly: set[str],
+    columns: Iterable[str],
+    local: Mapping[str, Any] | None = None,
+    kinds: Mapping[str, str] | None = None,
 ) -> Baseline | None:
     """Baseline after *Pakai versi saya*: the server's copy at the server's version.
 
@@ -54,6 +61,12 @@ def keep_mine_baseline(
     as ``null`` and other users' values stay. Read-only fields are left out
     too: they are never pushed.
 
+    ``local`` (the local row's attributes) and ``kinds`` (column -> kind) leave
+    out server values the column cannot hold: when the local cell is empty and
+    the server value cannot be converted to the column's type (e.g. text in an
+    integer column), the empty cell only means the clone could not store it, so
+    "mine" must not push it as ``null`` over the server's value.
+
     If the server deleted the row, the baseline is dropped instead: the row is
     then pushed as a create with all its attributes, which recreates it.
     """
@@ -61,4 +74,11 @@ def keep_mine_baseline(
         return None
     keep = set(columns) - set(readonly)
     props = {k: v for k, v in (server.get("properties") or {}).items() if k in keep}
+    if local is not None and kinds:
+        props = {k: v for k, v in props.items() if not _unstorable(v, local.get(k), kinds.get(k))}
     return Baseline(geohub_id, server_version(server), "", props)
+
+
+def _unstorable(server_value: Any, local_value: Any, kind: str | None) -> bool:
+    """A non-null server value the (empty) local column of ``kind`` cannot hold."""
+    return local_value is None and server_value is not None and kind is not None and cell_value(kind, server_value) is None

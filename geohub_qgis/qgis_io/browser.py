@@ -21,8 +21,7 @@ from qgis.core import (
 )
 from qgis.gui import QgsDataItemGuiProvider
 from qgis.PyQt import sip
-from qgis.PyQt.QtGui import QAction
-from qgis.PyQt.QtWidgets import QMessageBox
+from qgis.PyQt.QtWidgets import QAction, QMessageBox
 
 from .client import ApiError, GeoHubClient
 from .connection import Connection, load_connections, remove_connection

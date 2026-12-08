@@ -45,3 +45,23 @@ def test_change_counts():
     changes = [Change("create", "a", None, None, {}), Change("delete", "b", 1, None, {}),
                Change("delete", "c", 1, None, {})]
     assert change_counts(changes) == {"create": 1, "update": 0, "delete": 2}
+
+
+def test_keep_mine_leaves_unstorable_server_values_alone():
+    # "n" is an integer column: the server's text could not be stored, so the local cell is empty.
+    server = {"version": 5, "properties": {"n": "banyak", "m": "srv", "k": None}}
+    kinds = {"n": "integer", "m": "text", "k": "integer"}
+    local = {"n": None, "m": "mine", "k": None}
+    base = keep_mine_baseline("a", server, set(), ["n", "m", "k"], local=local, kinds=kinds)
+    assert base == Baseline("a", 5, "", {"m": "srv", "k": None})
+    row = LocalRow("a", b"g", None, local, None, "Point")
+    (change,) = detect_changes([row], {"a": base}, set())
+    assert change.changed_props == {"m": "mine"}, "the empty integer cell must not wipe the server text"
+
+
+def test_keep_mine_still_clears_a_storable_value_the_user_emptied():
+    server = {"version": 5, "properties": {"n": "7"}}
+    base = keep_mine_baseline("a", server, set(), ["n"], local={"n": None}, kinds={"n": "integer"})
+    assert base.props == {"n": "7"}
+    (change,) = detect_changes([LocalRow("a", b"g", None, {"n": None}, None, "Point")], {"a": base}, set())
+    assert change.changed_props == {"n": None}

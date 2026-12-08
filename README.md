@@ -59,6 +59,27 @@ $env:GEOHUB_TEST_IMPORTED_DATASET='...' # optional: imported dataset managed by 
 & C:\OSGeo4W\bin\python-qgis.bat scripts\headless_check_task8.py
 ```
 
+`scripts/headless_check_clone_source.py` checks that a clone is recognised from
+the layer source alone: its GeoPackage opened by hand (no `geohub/clone`
+property) and after the clone folder was moved, including a push from each. It
+also checks the portal check of the connection, the warning for rows without
+`geohub_id` and that clone layers are read-only while a pull runs. It needs only
+`GEOHUB_TEST_KEY` (creates and deletes its own fixture dataset):
+
+```
+$env:GEOHUB_TEST_KEY='...'              # read/write key of a user who may create datasets
+& C:\OSGeo4W\bin\python-qgis.bat scripts\headless_check_clone_source.py
+```
+
+## Distribution via the GeoHub web image
+
+The GeoHub web image (`docker compose build web` in the `geohub` repository)
+packages this plugin from the sibling folder `../geohub-qgis-plugin`. It builds
+**whatever is checked out there**: the current branch, including uncommitted
+edits. Check out the release you mean to ship (and keep the working tree clean)
+before building the image. `.dockerignore` keeps `.venv`, `.git`, `dist` and
+caches out of the build context.
+
 ## Manual tests
 
 Run in QGIS 4.x against a local stack, with the plugin installed from

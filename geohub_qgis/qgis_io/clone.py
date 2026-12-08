@@ -72,7 +72,9 @@ from .connection import Connection
 
 PULL_PAGE = 5000
 STYLE_NAME = "geohub"
-CLONE_PROPERTY = "geohub/clone"  # custom layer property: path of the clone GeoPackage
+# Custom layer property: path of the clone GeoPackage. Informational only (kept
+# current by ``layer_clone_path``); a clone is recognised from the layer source.
+CLONE_PROPERTY = "geohub/clone"
 
 _OGR_GEOM = {
     "point": ogr.wkbMultiPoint,
@@ -317,17 +319,19 @@ def _column_kinds(layer) -> dict[str, str]:
     return kinds
 
 
-def clone_columns(path: str) -> set[str]:
-    """The clone's attribute columns (system columns left out), over all family layers."""
-    columns: set[str] = set()
+def clone_column_kinds(path: str) -> dict[str, str]:
+    """The clone's attribute columns (system columns left out) and their kinds, over all family layers."""
+    kinds: dict[str, str] = {}
     with _gdal_exceptions():
         ds = ogr.Open(path, 0)
         try:
             for name in clone_layers(path).values():
-                columns |= set(_column_kinds(ds.GetLayerByName(name))) - set(SYSTEM_COLUMNS)
+                for column, kind in _column_kinds(ds.GetLayerByName(name)).items():
+                    if column not in SYSTEM_COLUMNS:
+                        kinds.setdefault(column, kind)
         finally:
             ds = None
-    return columns
+    return kinds
 
 
 def clone_layers(path: str) -> dict[str, str]:
@@ -477,6 +481,23 @@ def read_rows(path: str) -> tuple[list[LocalRow], dict[str, Baseline]]:
         for gid, version, hash_, props in db.execute("SELECT geohub_id, version, hash, props FROM geohub_baseline"):
             baselines[gid] = Baseline(gid, int(version), hash_, json.loads(props or "{}"))
     return rows, baselines
+
+
+def unidentified_rows(path: str) -> int:
+    """Rows without a ``geohub_id`` (e.g. its default value was cleared): ``read_rows`` skips them,
+    so they are never pushed."""
+    count = 0
+    with _gdal_exceptions():
+        ds = ogr.Open(path, 0)
+        try:
+            for name in clone_layers(path).values():
+                layer = ds.GetLayerByName(name)
+                layer.SetAttributeFilter(f"{GEOHUB_ID} IS NULL OR {GEOHUB_ID} = ''")
+                count += layer.GetFeatureCount()
+                layer.SetAttributeFilter(None)
+        finally:
+            ds = None
+    return count
 
 
 def write_rows(
@@ -755,6 +776,29 @@ def _save_style(layer: QgsVectorLayer) -> None:
 
 def read_only_group_name(title: str, can_write: bool) -> str:
     return title if can_write else f"{title} (hanya baca)"
+
+
+def layer_clone_path(layer) -> str | None:
+    """Absolute path of the GeoHub clone ``layer`` reads from, else None.
+
+    Derived from the layer's own source (an OGR GeoPackage layer whose file
+    holds the clone metadata), so a clone is recognised also in an unsaved
+    project, when the .gpkg is opened by hand, or after the folder was moved.
+    ``CLONE_PROPERTY`` is refreshed to the derived path when it differs.
+    """
+    if not isinstance(layer, QgsVectorLayer) or layer.providerType() != "ogr":
+        return None
+    path = layer.source().split("|")[0]
+    if not path.lower().endswith(".gpkg"):
+        return None
+    path = os.path.abspath(path)
+    try:
+        open_clone(path)
+    except ValueError:
+        return None
+    if layer.customProperty(CLONE_PROPERTY) != path:
+        layer.setCustomProperty(CLONE_PROPERTY, path)
+    return path
 
 
 def add_clone_to_project(path: str, project: QgsProject | None = None) -> list[QgsVectorLayer]:

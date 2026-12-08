@@ -26,6 +26,7 @@ from ..core.layout import GEOHUB_GEOMTYPE, GEOHUB_ID, GEOHUB_VERSION
 from ..core.pull import Incoming, PullPlan, plan_pull
 from ..core.push import MAX_OPS, PushOutcome, batches, build_ops, classify
 from ..core.reclone import plan_carry_over
+from ..core.urls import same_portal
 from .client import ApiError, GeoHubClient
 from .clone import (
     CLONE_PROPERTY,
@@ -37,12 +38,14 @@ from .clone import (
     _gpkg_layer,
     _id_index,
     _remove_gpkg,
-    clone_columns,
+    clone_column_kinds,
     clone_dataset,
     clone_layers,
+    layer_clone_path,
     open_clone,
     read_only_group_name,
     read_rows,
+    unidentified_rows,
     update_meta,
     write_rows,
 )
@@ -60,11 +63,22 @@ def api_error_text(exc: Exception) -> str:
 
 
 def client_for_clone(path: str) -> GeoHubClient:
-    """Client for the connection the clone was made with (by name)."""
+    """Client for the connection the clone was made with (by name).
+
+    The connection must still point at the clone's portal: a connection of the
+    same name re-pointed at another portal would send this clone's edits (and
+    its dataset id) there.
+    """
     meta = open_clone(path)
     conn = get_connection(meta.connection)
     if conn is None:
         raise SyncError(f"Koneksi '{meta.connection}' tidak ditemukan. Hubungkan lagi lewat GeoHub > Hubungkan….")
+    if meta.portal_url and not same_portal(conn.base_url, meta.portal_url):
+        raise SyncError(
+            f"Koneksi '{meta.connection}' sekarang mengarah ke {conn.base_url}, sedangkan clone ini dibuat dari "
+            f"{meta.portal_url}. Hubungkan lagi koneksi '{meta.connection}' ke {meta.portal_url} lewat "
+            "GeoHub > Hubungkan…."
+        )
     return GeoHubClient(conn.base_url, conn.authcfg)
 
 
@@ -110,6 +124,7 @@ class PushResult(PushOutcome):
     total: int = 0  # ops planned
     skipped: list[str] = field(default_factory=list)  # pending rows held back by an open conflict
     error: str | None = None  # why the push stopped early (remaining ops stay pending)
+    unidentified: int = 0  # rows without geohub_id: never pushed
 
 
 def pending_changes(path: str) -> tuple[list[Change], list[str]]:
@@ -132,7 +147,7 @@ def push_clone(path: str, client: GeoHubClient, feedback: QgsFeedback, batch_siz
     changes, held = pending_changes(path)
     by_id = {c.geohub_id: c for c in changes}
     ops = build_ops(changes)
-    result = PushResult(total=len(ops), skipped=held)
+    result = PushResult(total=len(ops), skipped=held, unidentified=unidentified_rows(path))
     chunks = batches(ops, batch_size)
     for n, chunk in enumerate(chunks):
         if feedback.isCanceled():
@@ -297,8 +312,12 @@ def resolve_conflict(path: str, geohub_id: str, keep: Literal["server", "mine"])
     elif keep == "mine":
         # Only the clone's columns: server properties it cannot hold must not be pushed as null.
         mine = next((r for r in read_rows(path)[0] if r.geohub_id == geohub_id), None)
-        columns = set(mine.attrs) if mine is not None else clone_columns(path)
-        base = keep_mine_baseline(geohub_id, server, set(open_clone(path).readonly_fields), columns)
+        kinds = clone_column_kinds(path)
+        columns = set(mine.attrs) if mine is not None else set(kinds)
+        base = keep_mine_baseline(
+            geohub_id, server, set(open_clone(path).readonly_fields), columns,
+            local=mine.attrs if mine is not None else None, kinds=kinds,
+        )  # fmt: skip
         with closing(sqlite3.connect(path)) as db, db:
             if base is None:
                 db.execute("DELETE FROM geohub_baseline WHERE geohub_id = ?", (geohub_id,))
@@ -402,17 +421,20 @@ def _same(a: str, b: str) -> bool:
 
 
 def project_clone_layers(path: str, project: QgsProject | None = None) -> list[QgsVectorLayer]:
+    """The project's layers reading from the clone at ``path`` (recognised from their source)."""
     project = project or QgsProject.instance()
-    return [
-        layer for layer in project.mapLayers().values()
-        if isinstance(layer, QgsVectorLayer) and layer.customProperty(CLONE_PROPERTY) and _same(layer.customProperty(CLONE_PROPERTY), path)
-    ]  # fmt: skip
+    layers = []
+    for layer in project.mapLayers().values():
+        source = layer_clone_path(layer)
+        if source and _same(source, path):
+            layers.append(layer)
+    return layers
 
 
 def project_clone_paths(project: QgsProject | None = None) -> list[str]:
     paths: list[str] = []
     for layer in (project or QgsProject.instance()).mapLayers().values():
-        value = layer.customProperty(CLONE_PROPERTY)
+        value = layer_clone_path(layer)
         if value and not any(_same(value, p) for p in paths):
             paths.append(value)
     return paths
@@ -463,22 +485,68 @@ def apply_write_access(path: str, project: QgsProject | None = None) -> None:
         group.setName(read_only_group_name(meta.title, meta.can_write))
 
 
-def reload_clone_layers(path: str, project: QgsProject | None = None) -> None:
+def reload_clone_layers(path: str, project: QgsProject | None = None) -> list[str]:
     """Show the GeoPackage's current rows in the clone's project layers.
 
     A layer in edit mode without unsaved edits leaves edit mode for the reload
     and re-enters it, so it does not keep showing rows a sync replaced. A layer
-    with unsaved edits keeps its edit buffer (saving it later is a local edit).
+    with unsaved edits keeps its edit buffer (saving it later is a local edit,
+    which may overwrite what the sync just brought in); the names of such
+    layers are returned so the caller can warn.
     """
+    kept: list[str] = []
     for layer in project_clone_layers(path, project):
         if layer.isEditable():
-            if not layer.isModified():
+            if layer.isModified():
+                kept.append(layer.name())
+            else:
                 layer.rollBack(True)
                 layer.reload()
                 layer.startEditing()
         else:
             layer.reload()
         layer.triggerRepaint()
+    return kept
+
+
+@dataclass
+class LayerLock:
+    """Write state of the clone's layers before ``lock_clone_layers``: layer id -> (read-only, editing)."""
+
+    states: dict[str, tuple[bool, bool]] = field(default_factory=dict)
+
+
+def lock_clone_layers(path: str, project: QgsProject | None = None) -> LayerLock:
+    """Make the clone's layers read-only while a pull writes the GeoPackage.
+
+    Edits buffered during the pull would be saved later over the rows it
+    brought in, silently replacing newer server values; blocking edits avoids
+    that. Layers in edit mode without unsaved edits leave edit mode (and
+    re-enter it on unlock). A layer that still has unsaved edits cannot be made
+    read-only and is left alone; the pull turns its later saves into conflicts.
+    """
+    lock = LayerLock()
+    for layer in project_clone_layers(path, project):
+        editing = layer.isEditable()
+        if editing:
+            if layer.isModified():
+                continue
+            layer.rollBack(True)
+        lock.states[layer.id()] = (layer.readOnly(), editing)
+        layer.setReadOnly(True)
+    return lock
+
+
+def unlock_clone_layers(lock: LayerLock, project: QgsProject | None = None) -> None:
+    """Restore the write state recorded by ``lock_clone_layers`` (layers removed meanwhile are skipped)."""
+    project = project or QgsProject.instance()
+    for layer_id, (read_only, editing) in lock.states.items():
+        layer = project.mapLayer(layer_id)
+        if not isinstance(layer, QgsVectorLayer):
+            continue
+        layer.setReadOnly(read_only)
+        if editing and not read_only:
+            layer.startEditing()
 
 
 def editing_can_be_enabled(path: str, project: QgsProject | None = None) -> bool:

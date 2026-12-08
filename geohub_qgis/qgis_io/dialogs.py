@@ -31,9 +31,18 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core.push import change_counts
+from ..core.urls import is_insecure_url
 
 from .client import ApiError, GeoHubClient
-from .clone import CloneCanceled, CloneInfo, CloneTask, add_clone_to_project, default_clone_folder, open_clone
+from .clone import (
+    CloneCanceled,
+    CloneInfo,
+    CloneTask,
+    add_clone_to_project,
+    default_clone_folder,
+    open_clone,
+    unidentified_rows,
+)
 from .connection import (
     Connection,
     create_auth_config,
@@ -54,6 +63,7 @@ from .sync import (
     client_for_clone,
     editing_can_be_enabled,
     list_conflicts,
+    lock_clone_layers,
     pending_changes,
     project_clone_layers,
     pull_clone,
@@ -63,6 +73,13 @@ from .sync import (
     remove_clone_from_project,
     remove_local,
     resolve_conflict,
+    unlock_clone_layers,
+)
+
+
+INSECURE_URL_WARNING = (
+    "Peringatan: URL ini memakai http:// tanpa enkripsi. API key dan data dapat dibaca "
+    "di jaringan; gunakan https:// bila portal mendukungnya."
 )
 
 
@@ -94,6 +111,12 @@ class ConnectDialog(QDialog):
         note = QLabel("API key disimpan terenkripsi di Auth Manager QGIS.")
         note.setWordWrap(True)
         note.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        # Non-blocking: plain HTTP is allowed, but the user is told the key is exposed.
+        self.insecure_note = QLabel(INSECURE_URL_WARNING)
+        self.insecure_note.setWordWrap(True)
+        self.insecure_note.setStyleSheet("color: #b35900;")
+        self.insecure_note.setVisible(False)
+        self.url_edit.textChanged.connect(lambda text: self.insecure_note.setVisible(is_insecure_url(text)))
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._connect)
@@ -102,6 +125,7 @@ class ConnectDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addLayout(form)
         layout.addWidget(note)
+        layout.addWidget(self.insecure_note)
         layout.addWidget(buttons)
 
     def _connect(self) -> None:
@@ -309,13 +333,22 @@ def _client_or_warn(iface, path: str) -> GeoHubClient | None:
         return None
 
 
-def push_summary_text(counts: dict[str, int], held: list[str]) -> str:
+def unidentified_text(count: int) -> str:
+    return (
+        f"{count} fitur tanpa geohub_id tidak ikut dikirim. Isi geohub_id-nya "
+        "(mis. dengan ekspresi uuid('WithoutBraces')) agar fitur itu terkirim sebagai fitur baru."
+    )
+
+
+def push_summary_text(counts: dict[str, int], held: list[str], unidentified: int = 0) -> str:
     text = (
         "Kirim edit ke GeoHub?\n\n"
         f"{counts['create']} dibuat / {counts['update']} diubah / {counts['delete']} dihapus"
     )
     if held:
         text += f"\n\n{len(held)} fitur ditahan karena masih konflik; selesaikan dulu lewat GeoHub > Konflik…."
+    if unidentified:
+        text += "\n\n" + unidentified_text(unidentified)
     return text
 
 
@@ -335,12 +368,16 @@ def start_push(iface, path: str) -> None:
     if client is None:
         return
     changes, held = pending_changes(path)
+    unidentified = unidentified_rows(path)
     if not changes:
         extra = f" {len(held)} fitur ditahan karena masih konflik." if held else ""
-        bar.pushInfo("GeoHub", "Tidak ada edit untuk dikirim." + extra)
+        if unidentified:
+            bar.pushWarning("GeoHub", "Tidak ada edit untuk dikirim." + extra + " " + unidentified_text(unidentified))
+        else:
+            bar.pushInfo("GeoHub", "Tidak ada edit untuk dikirim." + extra)
         return
     answer = QMessageBox.question(
-        parent, "Kirim edit", push_summary_text(change_counts(changes), held),
+        parent, "Kirim edit", push_summary_text(change_counts(changes), held, unidentified),
         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
     )  # fmt: skip
     if answer != QMessageBox.StandardButton.Yes:
@@ -356,6 +393,8 @@ def start_push(iface, path: str) -> None:
             PushResultDialog(iface, path, result, parent).exec()
         else:
             bar.pushSuccess("GeoHub", f"{len(result.accepted)} edit terkirim ke GeoHub.")
+        if result.unidentified:
+            bar.pushWarning("GeoHub", unidentified_text(result.unidentified))
 
     task = SyncTask(f"Kirim edit {meta.title}", lambda feedback: push_clone(path, client, feedback), done)
     _start(task, path)
@@ -432,17 +471,26 @@ def start_pull(iface, path: str) -> None:
     if client is None:
         return
     meta = open_clone(path)
+    # No edits while the pull writes the GeoPackage (they could later overwrite what it brings in).
+    lock = lock_clone_layers(path)
 
     def done(result: PullResult | None, error: Exception | None) -> None:
         _sync_tasks.discard(task)
+        unlock_clone_layers(lock)
         if isinstance(error, CloneCanceled):
             bar.pushInfo("GeoHub", "Ambil terbaru dibatalkan.")
             return
         if error is not None or result is None:
             bar.pushCritical("GeoHub", f"Ambil terbaru gagal: {api_error_text(error) if error else 'kesalahan tidak diketahui'}")
             return
-        reload_clone_layers(path)
+        kept = reload_clone_layers(path)
         add_new_layers(path, result.new_layers)
+        if kept:
+            bar.pushWarning(
+                "GeoHub",
+                f"Layer {', '.join(kept)} masih punya edit yang belum disimpan dan tidak dimuat ulang. "
+                "Menyimpannya akan menimpa data terbaru dari server; batalkan edit itu bila tidak diperlukan.",
+            )
         text = (
             f"Ambil terbaru selesai: {len(result.upsert)} diperbarui, {len(result.delete)} dihapus, "
             f"{len(result.conflicts)} konflik."
