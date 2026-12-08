@@ -319,14 +319,18 @@ def run(base: str, key: str, restricted_key: str, imported: str | None, folder: 
 
 def check_wiring() -> None:
     """initGui wires *Clone untuk edit…*; the clone dialog defaults to <profile>/GeoHub."""
+    from qgis.PyQt.QtCore import QObject, pyqtSignal
     from qgis.PyQt.QtWidgets import QMainWindow, QMenu
 
     import geohub_qgis
     from geohub_qgis.qgis_io.clone import default_clone_folder
     from geohub_qgis.qgis_io.dialogs import CloneDialog
 
-    class Iface:
+    class Iface(QObject):
+        currentLayerChanged = pyqtSignal(object)
+
         def __init__(self):
+            super().__init__()
             self.window = QMainWindow()
             self.plugins = QMenu("Plugins", self.window)
 
@@ -335,6 +339,18 @@ def check_wiring() -> None:
 
         def pluginMenu(self):  # noqa: N802
             return self.plugins
+
+        def activeLayer(self):  # noqa: N802
+            return None
+
+        def addCustomActionForLayerType(self, *args):  # noqa: N802
+            pass
+
+        def addCustomActionForLayer(self, *args):  # noqa: N802
+            pass
+
+        def removeCustomActionForLayerType(self, *args):  # noqa: N802
+            return True
 
     iface = Iface()
     plugin = geohub_qgis.classFactory(iface)

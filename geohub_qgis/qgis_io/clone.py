@@ -23,11 +23,12 @@ import json
 import os
 import sqlite3
 from contextlib import closing, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from osgeo import gdal, ogr, osr
 from qgis.core import (
+    Qgis,
     QgsApplication,
     QgsDefaultValue,
     QgsEditorWidgetSetup,
@@ -50,6 +51,7 @@ from ..core.layout import (
     GEOHUB_GEOMTYPE,
     GEOHUB_ID,
     GEOHUB_VERSION,
+    GEOMETRY_COLUMN,
     SYSTEM_COLUMNS,
     cell_value,
     format_date,
@@ -70,7 +72,6 @@ from .connection import Connection
 PULL_PAGE = 5000
 STYLE_NAME = "geohub"
 CLONE_PROPERTY = "geohub/clone"  # custom layer property: path of the clone GeoPackage
-GEOMETRY_COLUMN = "geom"
 
 _OGR_GEOM = {
     "point": ogr.wkbMultiPoint,
@@ -109,6 +110,7 @@ class CloneInfo:
     asset_id: str
     layers: dict[str, str]  # family -> gpkg layer name
     skipped: int = 0  # GeometryCollection rows not cloned
+    dropped: list[str] = field(default_factory=list)  # properties not cloned (name clashes)
 
 
 @dataclass
@@ -145,7 +147,7 @@ def clone_dataset(
 
     groups, skipped = split_by_family(features)
     specs = field_specs(config.get("schema") or [], pulled["fields"], (f.get("properties") or {} for f in features))
-    specs, _dropped = usable_specs(specs)
+    specs, dropped = usable_specs(specs)
     types = layer_types(groups)
     if not groups:
         fam = family(config.get("geometry_type"))
@@ -195,7 +197,7 @@ def clone_dataset(
     except BaseException:
         _remove_gpkg(path)
         raise
-    return CloneInfo(path, asset_id, layers, skipped)
+    return CloneInfo(path, asset_id, layers, skipped, dropped)
 
 
 def _pull_all(client: GeoHubClient, asset_id: str, feedback: QgsFeedback) -> dict:
@@ -325,7 +327,7 @@ def clone_layers(path: str) -> dict[str, str]:
         ).fetchall()
         for name, data_type, geometry_type in rows:
             columns = {r[1] for r in db.execute(f'PRAGMA table_info("{name.replace(chr(34), chr(34) * 2)}")')}
-            if GEOHUB_ID not in columns or name.startswith("geohub_"):
+            if GEOHUB_ID not in columns:
                 continue
             fam = "none" if data_type == "attributes" else _GPKG_FAMILY.get((geometry_type or "").upper())
             if fam and fam not in found:
@@ -463,14 +465,20 @@ def read_rows(path: str) -> tuple[list[LocalRow], dict[str, Baseline]]:
     return rows, baselines
 
 
-def write_rows(path: str, upserts: list[dict], deletes: list[str], versions: dict[str, int]) -> None:
+def write_rows(
+    path: str, upserts: list[dict], deletes: list[str], versions: dict[str, int | None], baselines: bool = True
+) -> list[str]:
     """Upsert GeoJSON features and delete rows by ``geohub_id``, then store baselines.
 
     ``upserts`` are features as in the pull response (``id``, ``geometry``,
     ``properties``); ``versions`` maps their id to the server version. A row
     whose geometry family changed moves to the other family's layer (created
     if missing). GeometryCollections are ignored. Properties without a column
-    are not stored. Baselines are computed from the rows as read back.
+    are not stored. Baselines are computed from the rows as read back; with
+    ``baselines=False`` the baseline table is left alone.
+
+    Returns the names of the layers created for new geometry families; they
+    are not added to any QGIS project.
     """
     meta = open_clone(path)
     readonly = set(meta.readonly_fields)
@@ -479,16 +487,10 @@ def write_rows(path: str, upserts: list[dict], deletes: list[str], versions: dic
     new_layers: list[str] = []
     touched: dict[str, LocalRow] = {}
     removed: list[str] = []
+    index = _id_index(path, layers)
     with _gdal_exceptions():
         ds = ogr.Open(path, 1)
         try:
-            index: dict[str, tuple[str, int]] = {}
-            for fam, name in layers.items():
-                layer = ds.GetLayerByName(name)
-                layer.ResetReading()
-                for feature in layer:
-                    if feature.IsFieldSetAndNotNull(GEOHUB_ID):
-                        index[feature.GetField(GEOHUB_ID)] = (fam, feature.GetFID())
             ds.StartTransaction()
             written: list[str] = []
             kinds: dict[str, dict[str, str]] = {}
@@ -528,7 +530,7 @@ def write_rows(path: str, upserts: list[dict], deletes: list[str], versions: dic
             ds.CommitTransaction()
 
             types = {**meta.layer_types, **new_types}
-            for gid in written:
+            for gid in written if baselines else []:
                 fam, fid = index[gid]
                 layer = ds.GetLayerByName(layers[fam])
                 row = _read_row(layer.GetFeature(fid), kinds[layers[fam]], types.get(fam, ""))
@@ -538,7 +540,8 @@ def write_rows(path: str, upserts: list[dict], deletes: list[str], versions: dic
             ds = None
 
     with closing(sqlite3.connect(path)) as db, db:
-        db.executemany("DELETE FROM geohub_baseline WHERE geohub_id = ?", [(g,) for g in removed])
+        if baselines:
+            db.executemany("DELETE FROM geohub_baseline WHERE geohub_id = ?", [(g,) for g in removed])
         rows = []
         for gid, row in touched.items():
             base = _baseline(row, int(versions.get(gid) or 0), readonly)
@@ -550,6 +553,21 @@ def write_rows(path: str, upserts: list[dict], deletes: list[str], versions: dic
             _put_meta(db, {"layer_types": json.dumps({**meta.layer_types, **new_types})})
     for name in new_layers:
         _copy_form_config(path, next(n for n in layers.values() if n not in new_layers), name)
+    return new_layers
+
+
+def _quote(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _id_index(path: str, layers: dict[str, str]) -> dict[str, tuple[str, int]]:
+    """geohub_id -> (family, fid) over all clone layers, without reading geometries."""
+    index: dict[str, tuple[str, int]] = {}
+    with closing(sqlite3.connect(path)) as db:
+        for fam, name in layers.items():
+            for fid, gid in db.execute(f"SELECT fid, {GEOHUB_ID} FROM {_quote(name)} WHERE {GEOHUB_ID} IS NOT NULL"):
+                index[str(gid)] = (fam, int(fid))
+    return index
 
 
 def _fill(out, layer, kinds: dict[str, str], gid: str, version: int | None, geom: dict | None, props: dict) -> None:
@@ -637,7 +655,15 @@ def _apply_form_config(path: str, name: str, specs: list[FieldSpec]) -> None:
         idx = fields.indexOf(column)
         layer.setEditorWidgetSetup(idx, QgsEditorWidgetSetup("Hidden", {}))
         form.setReadOnly(idx, True)
-    layer.setDefaultValueDefinition(fields.indexOf(GEOHUB_ID), QgsDefaultValue("uuid('WithoutBraces')", False))
+    id_idx = fields.indexOf(GEOHUB_ID)
+    layer.setDefaultValueDefinition(id_idx, QgsDefaultValue("uuid('WithoutBraces')", False))
+    # Unique: copy/paste and split take the UUID default instead of a duplicate
+    # id, which the SQLite unique index would reject on save.
+    layer.setFieldConstraint(
+        id_idx, QgsFieldConstraints.Constraint.ConstraintUnique, QgsFieldConstraints.ConstraintStrength.ConstraintStrengthHard
+    )
+    layer.setFieldSplitPolicy(id_idx, Qgis.FieldDomainSplitPolicy.DefaultValue)
+    layer.setFieldDuplicatePolicy(id_idx, Qgis.FieldDuplicatePolicy.DefaultValue)
     layer.setEditFormConfig(form)
     table = layer.attributeTableConfig()
     table.update(fields)

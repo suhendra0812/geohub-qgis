@@ -45,6 +45,20 @@ $env:GEOHUB_TEST_IMPORTED_DATASET='...' # optional: id of an imported dataset
 & C:\OSGeo4W\bin\python-qgis.bat scripts\headless_check_task7.py
 ```
 
+`scripts/headless_check_task8.py` checks push, pull, conflict resolution and
+re-clone. It creates (and deletes) its own fixture dataset with the owner key,
+shares it with *edit* permission with a second user under row policies, and
+makes that user's edits over REST. With an imported dataset it **detaches**
+that dataset:
+
+```
+$env:GEOHUB_TEST_KEY='...'              # read/write key of a user who may create datasets
+$env:GEOHUB_TEST_OTHER_KEY='...'        # read/write key of another member of the same organisation
+$env:GEOHUB_TEST_READONLY_KEY='...'     # optional: read-only key of the GEOHUB_TEST_KEY user
+$env:GEOHUB_TEST_IMPORTED_DATASET='...' # optional: imported dataset managed by that user (gets detached)
+& C:\OSGeo4W\bin\python-qgis.bat scripts\headless_check_task8.py
+```
+
 ## Manual tests
 
 Run in QGIS 4.x against a local stack, with the plugin installed from
@@ -99,3 +113,44 @@ shared with *view* permission; and an imported dataset):
     sumber".
 13. Cloning the same dataset twice creates a second file (`<title> (2).gpkg`);
     cancelling a clone in the task manager leaves no file behind.
+
+Push, pull, conflicts and re-clone (pending: GUI only; the non-GUI parts are
+covered by `scripts/headless_check_task8.py`). Use a writable clone in the
+project and Map Studio in GeoHub as "someone else":
+
+14. Add, change and delete a feature, save, *GeoHub > Kirim edit* → summary
+    "1 dibuat / 1 diubah / 1 dihapus"; *Yes* → "3 edit terkirim ke GeoHub.";
+    the changes are visible in GeoHub and each feature has a history entry.
+15. With an edit session open and unsaved changes, *Kirim edit* asks
+    "… Simpan edit sekarang?"; *Yes* saves and continues, *No* stops.
+16. Edit a feature in Map Studio, then edit the same feature in QGIS and
+    *Kirim edit* → the result dialog shows 1 konflik; it is listed in GeoHub
+    under *Pengaturan → Konflik sinkron*. *GeoHub > Konflik…* lists it with
+    *Milik saya* and *Server* side by side.
+17. *Pakai versi server* → the QGIS feature shows the server values and
+    nothing is pending. Repeat 16 and choose *Pakai versi saya* → the next
+    *Kirim edit* is accepted and GeoHub shows the QGIS values.
+18. Edit feature A in Map Studio and feature B in QGIS (saved, not pushed),
+    *Ambil terbaru* → A shows the new values, B keeps the local edit; editing
+    the same feature on both sides reports a conflict (source *ambil*). A new
+    geometry type added in GeoHub appears as a new layer in the clone's group.
+19. Make 1 500 edits (e.g. field calculator), *Kirim edit* and disconnect the
+    network after the first batch → the result dialog says the push stopped;
+    reconnect and *Kirim edit* again → only the remaining edits are sent.
+20. Close and reopen QGIS (project saved) with pending edits → *Kirim edit*
+    still lists them.
+21. As a user whose row policy allows editing only some rows, edit a row
+    outside the scope and push → the row is listed as "ditolak (akses)" with
+    *Hapus dari salinan lokal*, which removes it from the clone only.
+22. Clone an imported dataset, detach it in GeoHub, *Ambil terbaru* → offers
+    *Aktifkan edit*; *Yes* makes the layers editable and drops "(hanya baca)"
+    from the group name.
+23. With a clone made with a read-only key, *Kirim edit* is disabled (menu and
+    layer context menu).
+24. *Clone ulang* with pending edits → the group is rebuilt from the server
+    and the pending edits are still pending (same `geohub_id`s); no `.bak`
+    file remains.
+25. The layer context menu of a clone layer has *GeoHub > Kirim edit / Ambil
+    terbaru / Konflik… / Clone ulang*; other layers do not.
+26. Copy/paste a clone feature within its layer, and *Split Features* on a
+    clone feature → the new feature gets a new `geohub_id`; saving works.

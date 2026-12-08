@@ -53,10 +53,11 @@ def test_usable_specs_drops_reserved_and_case_duplicates():
         FieldSpec("Nama", "text", "Nama", False, None, None, True),
         FieldSpec("geohub_id", "text", "x", False, None, None, True),
         FieldSpec("FID", "text", "x", False, None, None, True),
+        FieldSpec("Geom", "text", "x", False, None, None, True),
     ]
     kept, dropped = usable_specs(specs)
     assert [s.name for s in kept] == ["nama"]
-    assert dropped == ["Nama", "geohub_id", "FID"]
+    assert dropped == ["Nama", "geohub_id", "FID", "Geom"]
 
 
 def test_readonly_fields_include_system_columns():

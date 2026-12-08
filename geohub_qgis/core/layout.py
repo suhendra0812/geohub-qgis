@@ -20,8 +20,10 @@ GEOHUB_ID = "geohub_id"
 GEOHUB_VERSION = "geohub_version"
 GEOHUB_GEOMTYPE = "geohub_geomtype"
 SYSTEM_COLUMNS = (GEOHUB_ID, GEOHUB_VERSION, GEOHUB_GEOMTYPE)
-# Column names a property may not take: system columns and the GPKG primary key.
-RESERVED = {c.lower() for c in SYSTEM_COLUMNS} | {"fid"}
+GEOMETRY_COLUMN = "geom"
+# Column names a property may not take: system columns, the GPKG primary key
+# and the geometry column (SQLite column names are case-insensitive).
+RESERVED = {c.lower() for c in SYSTEM_COLUMNS} | {"fid", GEOMETRY_COLUMN}
 
 FAMILY_SUFFIX = {"point": "titik", "line": "garis", "polygon": "area", "none": "tanpa_geometri"}
 FAMILY_ORDER = ("point", "line", "polygon", "none")
