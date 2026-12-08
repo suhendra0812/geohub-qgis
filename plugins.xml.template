@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Plugin repository index served by GeoHub at /qgis/plugins.xml (rendered at image build and container start). -->
+<plugins>
+  <pyqgis_plugin name="GeoHub" version="@VERSION@">
+    <description>Sunting data GeoHub langsung dari QGIS</description>
+    <version>@VERSION@</version>
+    <qgis_minimum_version>4.0</qgis_minimum_version>
+    <qgis_maximum_version>4.99</qgis_maximum_version>
+    <author_name>PT Jababeka</author_name>
+    <experimental>True</experimental>
+    <file_name>geohub_qgis-@VERSION@.zip</file_name>
+    <download_url>${GEOHUB_PUBLIC_URL}/qgis/geohub_qgis-@VERSION@.zip</download_url>
+  </pyqgis_plugin>
+</plugins>
