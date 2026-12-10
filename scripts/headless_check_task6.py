@@ -66,13 +66,17 @@ def ogc_layer(base: str, asset_id: str, authcfg: str) -> QgsVectorLayer:
 def check_plugin_lifecycle() -> None:
     """classFactory / initGui / unload with a stub iface (offscreen GUI)."""
     from qgis.gui import QgsGui
+    from qgis.PyQt.QtCore import QObject, pyqtSignal
     from qgis.PyQt.QtWidgets import QMainWindow, QMenu
 
     import geohub_qgis
     from geohub_qgis.qgis_io.dialogs import ConnectDialog
 
-    class StubIface:
+    class StubIface(QObject):
+        currentLayerChanged = pyqtSignal(object)
+
         def __init__(self):
+            super().__init__()
             self.window = QMainWindow()
             self.plugins = QMenu("Plugins", self.window)
 
@@ -82,11 +86,24 @@ def check_plugin_lifecycle() -> None:
         def pluginMenu(self):  # noqa: N802
             return self.plugins
 
+        def activeLayer(self):  # noqa: N802
+            return None
+
+        def addCustomActionForLayerType(self, *args):  # noqa: N802
+            pass
+
+        def addCustomActionForLayer(self, *args):  # noqa: N802
+            pass
+
+        def removeCustomActionForLayerType(self, *args):  # noqa: N802
+            return True
+
     iface = StubIface()
     plugin = geohub_qgis.classFactory(iface)
     plugin.initGui()
     texts = [a.text() for a in plugin.menu.actions() if not a.isSeparator()]
-    check(texts == ["Hubungkan…", "Tentang GeoHub"], f"GeoHub menu actions {texts}")
+    check(texts == ["Hubungkan…", "Kirim edit", "Ambil terbaru", "Konflik…", "Clone ulang", "Tentang"],
+          f"GeoHub menu actions {texts}")
     registry = QgsApplication.dataItemProviderRegistry()
     check(registry.provider("GeoHub") is not None, "browser data item provider registered")
     gui_names = [g.name() for g in QgsGui.dataItemGuiProviderRegistry().providers()]

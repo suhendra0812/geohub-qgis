@@ -34,3 +34,17 @@ def test_field_specs_datetime_from_values():
         [{"name": "tgl", "dataType": "date"}], None, [{"tgl": "2026-01-02T08:00:00Z"}]
     )
     assert specs[0].kind == "datetime"
+
+
+def test_field_specs_reads_server_keys():
+    schema = [
+        {"name": "a", "dataType": "integer", "nullable": False, "defaultValue": 3},
+        {"name": "b", "dataType": "string"},
+        {"name": "c", "dataType": "timestamp"},
+        {"name": "d", "dataType": "weird"},
+    ]
+    specs = field_specs(schema, None, [])
+    assert specs[0].required and specs[0].default == 3 and specs[0].kind == "integer"
+    assert not specs[1].required and specs[1].kind == "text"
+    assert specs[2].kind == "datetime"
+    assert specs[3].kind == "text"

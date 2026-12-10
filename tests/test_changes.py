@@ -41,3 +41,11 @@ def test_geometry_only_change_is_update_with_no_props():
     base = {"a": _base("a", 2, {"nama": "x"}, wkb=b"\x01")}
     out = detect_changes([_row("a", {"nama": "x"}, wkb=b"\x02")], base, set())
     assert out[0].kind == "update" and out[0].changed_props == {}
+
+
+def test_baseline_keys_without_a_writable_column_are_never_pushed_as_null():
+    ro = {"extra"}
+    # A baseline holding a read-only key and a key the clone has no column for.
+    base = {"a": Baseline("a", 2, "", {"nama": "x", "extra": "1", "GEOM": "srv"})}
+    (change,) = detect_changes([_row("a", {"nama": "y", "extra": "1"})], base, ro)
+    assert change.changed_props == {"nama": "y"}

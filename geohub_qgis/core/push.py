@@ -26,6 +26,14 @@ def build_ops(changes: list[Change]) -> list[dict]:
     return ops
 
 
+def change_counts(changes: list[Change]) -> dict[str, int]:
+    """Number of creates, updates and deletes, for the push summary."""
+    counts = {"create": 0, "update": 0, "delete": 0}
+    for c in changes:
+        counts[c.kind] += 1
+    return counts
+
+
 def batches(ops: list[dict], size: int = MAX_OPS) -> list[list[dict]]:
     return [ops[i : i + size] for i in range(0, len(ops), size)]
 

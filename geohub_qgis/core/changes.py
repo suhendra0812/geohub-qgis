@@ -62,8 +62,9 @@ def detect_changes(
             continue
         if row_hash(row.wkb, attrs) == base.hash:
             continue
-        keys = set(attrs) | set(base.props)
-        changed = {k: attrs.get(k) for k in keys if attrs.get(k) != base.props.get(k)}
+        # Only the row's writable columns are compared, so a baseline key that is
+        # read-only or has no column is never pushed as ``{key: None}``.
+        changed = {k: v for k, v in attrs.items() if v != base.props.get(k)}
         changes.append(Change("update", row.geohub_id, base.version, row, changed))
     for gid, base in baselines.items():
         if gid not in seen:

@@ -21,8 +21,7 @@ from qgis.core import (
 )
 from qgis.gui import QgsDataItemGuiProvider
 from qgis.PyQt import sip
-from qgis.PyQt.QtGui import QAction
-from qgis.PyQt.QtWidgets import QMessageBox
+from qgis.PyQt.QtWidgets import QAction, QMessageBox
 
 from .client import ApiError, GeoHubClient
 from .connection import Connection, load_connections, remove_connection
@@ -200,15 +199,16 @@ class GeoHubDataItemProvider(QgsDataItemProvider):
 class GeoHubGuiProvider(QgsDataItemGuiProvider):
     """Context menus for GeoHub browser items.
 
-    ``clone_handler`` is the hook for *Clone untuk edit…*; Task 7 sets it to a
-    callable ``(connection, asset) -> None``. Until then the action is disabled.
+    ``clone_handler`` is the callable ``(connection, asset) -> None`` behind
+    *Clone untuk edit…* (the plugin sets it to ``dialogs.start_clone``); the
+    action is disabled while it is unset.
     """
 
     def __init__(self, iface, open_connect_dialog: Callable[[], None]):
         super().__init__()
         self.iface = iface
         self.open_connect_dialog = open_connect_dialog
-        self.clone_handler: Callable[[Connection, dict], None] | None = None  # Task 7 hook
+        self.clone_handler: Callable[[Connection, dict], None] | None = None
 
     def name(self):
         return "GeoHub"
