@@ -37,7 +37,7 @@ from pathlib import Path
 
 PROFILE = tempfile.mkdtemp(prefix="geohub-qgis-check-")
 os.environ["QGIS_AUTH_DB_DIR_PATH"] = PROFILE
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from qgis.core import (  # noqa: E402
     Qgis,
@@ -134,7 +134,7 @@ def table(path: str, sql: str, args=()) -> list[tuple]:
 
 
 def by_name(path: str) -> dict:
-    from geohub_qgis.qgis_io.clone import read_rows
+    from geohub_qgis.offline.clone import read_rows
 
     rows, _ = read_rows(path)
     return {r.attrs.get("nama"): r for r in rows}
@@ -157,10 +157,9 @@ class Recorder:
         self.client = client
         self.fail_from = fail_from
         self.sent: list[list[dict]] = []
-        self.authcfg = client.authcfg
 
     def push(self, asset_id, ops):
-        from geohub_qgis.qgis_io.client import ApiError
+        from geohub_client import ApiError
 
         if self.fail_from is not None and len(self.sent) + 1 >= self.fail_from:
             raise ApiError(0, "jaringan terputus (simulasi)")
@@ -172,12 +171,14 @@ class Recorder:
 
 
 def run(base: str, key: str, okey: str, rokey: str | None, imported: str | None, folder: str, cleanup: list) -> None:
-    from geohub_qgis.core.push import change_counts
-    from geohub_qgis.qgis_io import clone as clone_mod
-    from geohub_qgis.qgis_io import connection
-    from geohub_qgis.qgis_io import sync
-    from geohub_qgis.qgis_io.client import GeoHubClient
-    from geohub_qgis.qgis_io.dialogs import ConflictDialog, PushResultDialog, clone_finished_messages, conflict_table
+    from geohub_qgis import settings as connection
+    from geohub_qgis.edit import sync
+    from geohub_qgis.edit.push import change_counts
+    from geohub_qgis.network import make_client
+    from geohub_qgis.offline import clone as clone_mod
+    from geohub_qgis.ui.clone_dialog import clone_finished_messages
+    from geohub_qgis.ui.conflict_dialog import ConflictDialog, conflict_table
+    from geohub_qgis.ui.push_edits_dialog import PushResultDialog
 
     manager = QgsApplication.authManager()
     manager.setPasswordHelperEnabled(False)
@@ -188,7 +189,7 @@ def run(base: str, key: str, okey: str, rokey: str | None, imported: str | None,
     other = connection.Connection("other", base, ocfg)
     connection.save_connection(owner)
     connection.save_connection(other)
-    client, oclient = GeoHubClient(base, authcfg), GeoHubClient(base, ocfg)
+    client, oclient = make_client(base, authcfg), make_client(base, ocfg)
     other_id = oclient.me()["id"]
     ds = create_fixture(base, key, other_id)
     cleanup.append(ds)
@@ -534,7 +535,7 @@ def run(base: str, key: str, okey: str, rokey: str | None, imported: str | None,
     if rokey:
         rcfg = connection.create_auth_config("readonly", rokey)
         roconn = connection.Connection("readonly", base, rcfg)
-        roclient = GeoHubClient(base, rcfg)
+        roclient = make_client(base, rcfg)
         # A dataset without row policies: a read-only key is capped to *view*,
         # so on the fixture (which has policies) the owner would see no rows.
         ro_ds = api(base, key, "POST", "/api/assets", {
@@ -600,16 +601,16 @@ def run(base: str, key: str, okey: str, rokey: str | None, imported: str | None,
     check(outcome and outcome[0][0] is None and isinstance(outcome[0][1], ZeroDivisionError), "SyncTask reports errors")
 
     # a second sync action on a clone with a running task is refused
-    from geohub_qgis.qgis_io import dialogs
+    from geohub_qgis.ui import common as dialogs
 
     busy = sync.SyncTask("y", lambda fb: None, lambda res, err: None)
     busy.clone_path = os.path.normcase(os.path.abspath(path))
     dialogs._sync_tasks.add(busy)
     stub = StubIface()
-    check(dialogs._busy(stub, path) and not dialogs._busy(stub, opath), "sync action refused while the clone is busy")
+    check(dialogs.is_busy(stub, path) and not dialogs.is_busy(stub, opath), "sync action refused while the clone is busy")
     check(any("masih berjalan" in t for k, t in stub.bar.messages if k == "warning"), "busy warning shown")
     dialogs._sync_tasks.discard(busy)
-    check(not dialogs._busy(stub, path), "not busy once the task is gone")
+    check(not dialogs.is_busy(stub, path), "not busy once the task is gone")
 
 
 class StubBar:
@@ -699,7 +700,7 @@ def check_wiring_with_clone(folder: str) -> None:
     from qgis.PyQt.QtWidgets import QMainWindow, QMenu
 
     import geohub_qgis
-    from geohub_qgis.qgis_io import clone as clone_mod
+    from geohub_qgis.offline import clone as clone_mod
 
     paths = [os.path.join(folder, n) for n in os.listdir(folder) if n.endswith(".gpkg")]
     writable = next((p for p in paths if clone_mod.open_clone(p).can_write), None)

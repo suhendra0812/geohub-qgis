@@ -1,6 +1,0 @@
-.venv/
-.git/
-dist/
-**/__pycache__/
-.pytest_cache/
-.superpowers/
