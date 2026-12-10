@@ -133,7 +133,10 @@ def parse_datetime(text: str) -> datetime | None:
     try:
         if len(text) == 10:
             return datetime.combine(date.fromisoformat(text), datetime.min.time())
-        value = datetime.fromisoformat(text.replace("z", "Z").replace(" ", "T", 1))
+        text = text.replace(" ", "T", 1)
+        if text[-1:] in ("Z", "z"):
+            text = text[:-1] + "+00:00"  # fromisoformat accepts "Z" only from Python 3.11
+        value = datetime.fromisoformat(text)
     except ValueError:
         return None
     return value.astimezone(timezone.utc) if value.tzinfo else value
