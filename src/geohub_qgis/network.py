@@ -24,11 +24,16 @@ class QgisTransport:
         request.setRawHeader(b"Accept", b"application/json")
         blocking = QgsBlockingNetworkRequest()
         blocking.setAuthCfg(self.authcfg)
+        if method in ("POST", "PUT"):
+            request.setHeader(QNetworkRequest.KnownHeaders.ContentTypeHeader, "application/json")
         if method == "GET":
             blocking.get(request, True)
         elif method == "POST":
-            request.setHeader(QNetworkRequest.KnownHeaders.ContentTypeHeader, "application/json")
             blocking.post(request, body or b"", True)
+        elif method == "PUT":
+            blocking.put(request, body or b"")
+        elif method == "DELETE":
+            blocking.deleteResource(request)
         else:
             raise ValueError(f"unsupported method {method}")
         reply = blocking.reply()

@@ -2,8 +2,14 @@
 
 Edit GeoHub layers directly from QGIS and push changes back with conflict detection.
 
-- Browse GeoHub datasets in the QGIS Browser panel and view them as OGC API
-  Features layers.
+- Browse GeoHub datasets in the QGIS Browser panel (*Konten Saya*, *Dibagikan
+  ke saya*, *Favorit*, *Organisasi*, *Publik*) and view them as OGC API
+  Features layers; search portal content from the *Cari di GeoHub* dock.
+- See and edit an item's title, description, tags and favourite, and share it
+  (private, organisation, public, or with teams), from the Browser, the search
+  dock or the Layers panel context menu.
+- Sign out of a connection and back in; GeoHub layers in the project switch to
+  the new API key.
 - Clone a dataset into a local GeoPackage, edit it, then push the edits back
   through the GeoHub sync API; pull server changes and resolve conflicts.
 - Targets QGIS 4.x (Qt6); the code stays portable to QGIS 3.40 (Qt only via

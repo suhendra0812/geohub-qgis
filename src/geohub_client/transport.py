@@ -25,7 +25,7 @@ class Transport(Protocol):
     def request(self, method: str, url: str, body: bytes | None = None) -> Response:
         """Send one request with ``Accept: application/json``.
 
-        ``body`` (POST only) is JSON and must be sent with
-        ``Content-Type: application/json``.
+        ``method`` is GET, POST, PUT or DELETE. ``body`` (POST and PUT) is
+        JSON and must be sent with ``Content-Type: application/json``.
         """
         ...

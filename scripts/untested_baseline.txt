@@ -1,0 +1,18 @@
+# Public classes that nothing in tests/ or scripts/ names.
+# This list may only shrink; see scripts/untested_audit.py.
+src/geohub_qgis/browser/items.py::AccessBucketItem
+src/geohub_qgis/browser/items.py::AssetListItem
+src/geohub_qgis/browser/items.py::DatasetLayerItem
+src/geohub_qgis/browser/items.py::GeoHubRootItem
+src/geohub_qgis/browser/items.py::MyContentItem
+src/geohub_qgis/browser/items.py::TableItem
+src/geohub_qgis/browser/provider.py::GeoHubGuiProvider
+src/geohub_qgis/edit/pull.py::PullPlan
+src/geohub_qgis/edit/push.py::PushOutcome
+src/geohub_qgis/edit/sync.py::ConflictItem
+src/geohub_qgis/edit/sync.py::LayerLock
+src/geohub_qgis/edit/sync.py::PullResult
+src/geohub_qgis/offline/clone.py::CloneInfo
+src/geohub_qgis/offline/clone.py::CloneMeta
+src/geohub_qgis/offline/reclone.py::CarryPlan
+src/geohub_qgis/plugin.py::GeoHubPlugin

@@ -13,12 +13,18 @@ src/
     plugin.py           menu, layer context menu, lifecycle
     network.py          QgisTransport on QgsBlockingNetworkRequest + make_client()
     settings.py         connections in QgsSettings, API keys in the Auth Manager
+    layer_source.py     GeoHub OGC layer sources: build, recognise, re-key (pure)
+    layer_auth.py       find GeoHub layers in the project, point them at a new key
+    item_info.py        item labels, permissions and edits (pure)
+    log.py              logging to the *GeoHub* tab of the Log Messages panel
+    freeze_watch.py     opt-in watchdog for a frozen GUI thread
     qgis_compat.py      the only place QGIS 3.40 / 4.x differences live
-    browser/            Browser panel items and providers
+    browser/            Browser panel items and providers; buckets.py (pure)
     edit/               change detection, push, pull, conflicts (pure) + sync.py (QGIS)
     offline/            clone GeoPackage layout (pure) + clone.py (QGIS)
-    ui/                 dialogs and the UI side of each sync flow
-scripts/                make_zip.py, install_local.py, headless QGIS checks
+    ui/                 dialogs, the search dock, item actions and the UI side of each sync flow
+scripts/                make_zip.py, install_local.py, bump_version.py, qgis_smoke.py,
+                        untested_audit.py (+ untested_baseline.txt), headless QGIS checks
 tests/
   client/               geohub_client against a stub transport
   plugin/               pure plugin modules (no QGIS needed)
@@ -28,7 +34,7 @@ docs/
 
 Rules, enforced by `tests/conftest.py`:
 
-- `geohub_client` and the pure modules of `edit/` and `offline/` never import
+- `geohub_client` and the pure modules (listed in `PURE` there) never import
   `qgis` or `osgeo`; they are tested without QGIS.
 - Qt is imported only through `qgis.PyQt`; use `exec()`, not `exec_()`.
 - No runtime dependencies beyond the standard library and what QGIS ships.
@@ -50,6 +56,7 @@ python -m venv .venv
 .venv/bin/python -m ruff check src tests scripts
 .venv/bin/python -m mypy
 .venv/bin/python -m pytest
+.venv/bin/python scripts/untested_audit.py  # every public class is named by a test or script
 .venv/bin/python scripts/make_zip.py       # dist/geohub_qgis-<version>.zip
 .venv/bin/python scripts/install_local.py  # into the default QGIS 4 profile
 ```
@@ -62,6 +69,31 @@ The version follows GeoHub's; see [VERSIONING.md](VERSIONING.md) for the
 numbering and the release steps (`scripts/bump_version.py`, a `vX.Y.Z` tag, and
 the `Release` workflow). `make_zip.py` writes the newest CHANGELOG entries into
 the zip's `metadata.txt`, where QGIS shows them.
+
+## QGIS smoke test
+
+The pytest suite never touches real QGIS bindings, so it cannot catch a wrong
+type or enum handed to Qt/QGIS. `scripts/qgis_smoke.py` can: it imports every
+module, builds the Browser tree, dialogs and search dock, runs a background
+task, sends every HTTP method through the real transport, re-keys a project
+layer and loads/unloads the plugin with QGIS's mocked interface. It needs no
+portal or network and uses a throwaway profile and auth DB. Run it before a
+release and after changes to QGIS-facing code, from the checkout or against an
+extracted zip:
+
+```
+& C:\OSGeo4W\bin\python-qgis.bat scripts\qgis_smoke.py            # src/
+& C:\OSGeo4W\bin\python-qgis.bat scripts\qgis_smoke.py <unzipped>  # the zip
+```
+
+It is not in CI: the runners have no QGIS.
+
+## Diagnosing a frozen QGIS
+
+Set `GEOHUB_FREEZE_WATCH=1` (or the QGIS setting `geohub/debug/freeze_watch`
+to `true`) and restart QGIS. When the GUI thread stops for more than 3 seconds,
+its Python stack is written to `<QGIS profile>/geohub_freeze.log` and to the
+*GeoHub* tab of *View > Panels > Log Messages*; the recovery is logged too.
 
 ## Headless checks (QGIS side)
 

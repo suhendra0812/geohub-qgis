@@ -4,6 +4,28 @@ All notable changes to the GeoHub QGIS plugin are listed here. The format follow
 
 ## [Unreleased]
 
+### Added
+
+- *Cari di GeoHub* dock: search portal content by keyword and type, then add a
+  dataset to the map, clone it, open its properties or open it in the portal.
+- *Properti…* dialog: an item's details, with title, description, tags and
+  favourite editable.
+- *Berbagi…* dialog: access level (private, organisation, public) and shares
+  with teams.
+- Browser buckets *Favorit* and *Publik*; *Organisasi* now lists only
+  organisation-wide items.
+- *Keluar* / *Masuk…* on a connection. Signing in again, or opening a project
+  saved with an old key, points the project's GeoHub layers at the current key.
+- Layers panel context menu on GeoHub OGC layers and clones: *Properti item
+  GeoHub…*, *Berbagi…*, *Buka di portal*, and *Clone untuk edit…* for OGC
+  layers.
+- Logging to the *GeoHub* tab of the Log Messages panel, and an opt-in freeze
+  watch (`GEOHUB_FREEZE_WATCH=1`) that records the GUI thread's stack when
+  QGIS stops responding.
+- `scripts/qgis_smoke.py` checks the plugin against a real QGIS install;
+  `scripts/untested_audit.py` (run in CI) fails on a public class nothing
+  exercises.
+
 ## [0.7.0] - 2026-12-10
 
 Built and tested against GeoHub 0.7.0.
