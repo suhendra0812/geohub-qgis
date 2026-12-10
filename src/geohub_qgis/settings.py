@@ -59,6 +59,18 @@ def remove_connection(name: str, remove_auth: bool = True) -> None:
         remove_auth_config(existing.authcfg)
 
 
+def sign_out(name: str) -> Connection | None:
+    """Drop the connection's API key from the Auth Manager but keep its name and URL."""
+    existing = get_connection(name)
+    if existing is None:
+        return None
+    if existing.authcfg:
+        remove_auth_config(existing.authcfg)
+    signed_out = Connection(existing.name, existing.base_url, "")
+    save_connection(signed_out)
+    return signed_out
+
+
 def create_auth_config(name: str, api_key: str) -> str:
     """Store ``api_key`` as an APIHeader config (``Authorization: Bearer <key>``); return its id."""
     manager = QgsApplication.authManager()

@@ -1,0 +1,57 @@
+"""What can be done with one portal item, wherever it was picked (Browser, search dock, Layers panel)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from ..browser.items import add_dataset_to_map
+from ..item_info import title_of
+from ..settings import Connection
+from .common import open_in_portal
+
+
+class ItemActions:
+    """The item actions, bound to the QGIS interface.
+
+    ``clone`` is injected (the plugin passes ``start_clone``) so this module
+    does not pull in the clone machinery; ``refresh_browser`` reloads the
+    GeoHub Browser tree after an edit that changes listings.
+    """
+
+    def __init__(
+        self,
+        iface,
+        clone: Callable[[object, Connection, dict], None],
+        refresh_browser: Callable[[], None] = lambda: None,
+    ):
+        self.iface = iface
+        self._clone = clone
+        self.refresh_browser = refresh_browser
+
+    def add_to_map(self, connection: Connection, asset: dict) -> None:
+        if add_dataset_to_map(connection, asset) is None:
+            self.iface.messageBar().pushCritical(
+                "GeoHub", f'Layer "{title_of(asset)}" tidak dapat dimuat dari {connection.base_url}/ogc.'
+            )
+
+    def clone(self, connection: Connection, asset: dict) -> None:
+        self._clone(self.iface, connection, asset)
+
+    def properties(self, connection: Connection, asset_id: str) -> None:
+        from .item_properties_dialog import ItemPropertiesDialog
+
+        dialog = ItemPropertiesDialog(connection, asset_id, self, self.iface.mainWindow())
+        dialog.exec()
+        if dialog.saved:
+            self.refresh_browser()
+
+    def sharing(self, connection: Connection, asset_id: str) -> None:
+        from .sharing_dialog import SharingDialog
+
+        dialog = SharingDialog(connection, asset_id, self.iface.mainWindow())
+        dialog.exec()
+        if dialog.saved:
+            self.refresh_browser()
+
+    def open_in_portal(self, connection: Connection, asset_id: str) -> None:
+        open_in_portal(connection.base_url, asset_id)

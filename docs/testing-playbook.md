@@ -31,6 +31,30 @@ Connect, browse and view:
 7. Right-click the connection → *Hapus koneksi* removes it from the Browser and
    its auth config from the Auth Manager.
 
+Portal tools (prepare: a team in GeoHub, and a dataset you own):
+
+7a. Browser: *Favorit* lists your favourites; *Organisasi* and *Publik* list
+    other users' datasets shared with the organisation or the public, never
+    your own.
+7b. *Plugins > GeoHub > Cari di GeoHub…* → the dock opens; a keyword finds the
+    dataset; double-click adds it to the map; *Semua tipe* also lists maps and
+    apps (only *Properti…* and *Buka di portal* are enabled for them).
+7c. Right-click a dataset → *Properti…* → change the title, tags and
+    *Favorit*, *Save* → the Browser and GeoHub show the new values. As a user
+    with view permission the fields are read-only and *Berbagi…* is disabled.
+7d. *Berbagi…* → *Publik* + *Terapkan akses* asks for confirmation, then the
+    item is public in GeoHub; share with the team as *Edit*, then *Hapus
+    berbagi* → GeoHub shows the share appear and disappear.
+7e. Layers panel: right-click an OGC layer from GeoHub → *GeoHub* has
+    *Properti item GeoHub…*, *Berbagi…*, *Buka di portal* and *Clone untuk
+    edit…*; a clone layer has the first three plus the sync actions; other
+    layers have none.
+7f. Right-click the connection → *Keluar* → the connection shows "Belum
+    masuk"; the auth config is gone from the Auth Manager. *Masuk…* with a new
+    key → the GeoHub layers in the project load again with the new key. Save
+    the project, sign out and in once more, reopen the project → its layers
+    load and the message bar says they use the current key.
+
 Clone to GeoPackage (prepare a dataset with points, polygons, one feature
 without geometry and one GeometryCollection; a coded-value domain on one field;
 a policy that hides one field from the restricted user, who has the dataset

@@ -1,4 +1,4 @@
-"""QGIS Browser items: GeoHub > connection > Konten Saya / Dibagikan ke saya / Organisasi.
+"""QGIS Browser items: GeoHub > connection > Konten Saya / Dibagikan ke saya / Favorit / Organisasi / Publik.
 
 Item population runs in QGIS's browser worker threads, so the blocking
 client calls here never block the UI.
@@ -19,15 +19,14 @@ from qgis.core import (
 
 from geohub_client import ApiError, GeoHubClient
 
+from ..layer_source import ogc_layer_uri
 from ..network import make_client
 from ..settings import Connection, load_connections
+from .buckets import ACCESS_BUCKETS, SERVER_BUCKETS, others_with_access, sort_by_title
 
 ROOT_PATH = "geohub:"
 OGC_PROVIDER = "OAPIF"
-
-
-def ogc_layer_uri(base_url: str, asset_id: str, authcfg: str) -> str:
-    return f"url='{base_url.rstrip('/')}/ogc' typename='{asset_id}' authcfg='{authcfg}'"
+SIGNED_OUT = "Belum masuk. Klik kanan koneksi > Masuk…"
 
 
 def is_table(asset: dict) -> bool:
@@ -67,15 +66,26 @@ class ConnectionItem(QgsDataCollectionItem):
         super().__init__(parent, connection.name, f"{ROOT_PATH}/{connection.name}", "GeoHub")
         self.connection = connection
         self.setIcon(QgsApplication.getThemeIcon("/mIconConnect.svg"))
-        self.setToolTip(connection.base_url)
+        self.setToolTip(connection.base_url if connection.authcfg else f"{connection.base_url} (belum masuk)")
+
+    @property
+    def signed_in(self) -> bool:
+        return bool(self.connection.authcfg)
 
     def createChildren(self):  # noqa: N802 - QGIS API
         base = self.path()
-        return [
-            MyContentItem(self, "Konten Saya", f"{base}/mine", self.connection),
-            AssetListItem(self, "Dibagikan ke saya", f"{base}/shared", self.connection, {"shared_with_me": True}),
-            OrganizationItem(self, "Organisasi", f"{base}/org", self.connection),
+        if not self.signed_in:
+            return [QgsErrorItem(self, SIGNED_OUT, f"{base}/signed-out")]
+        children: list[QgsDataItem] = [MyContentItem(self, "Konten Saya", f"{base}/mine", self.connection)]
+        children += [
+            AssetListItem(self, label, f"{base}/{segment}", self.connection, filters)
+            for segment, label, filters in SERVER_BUCKETS
         ]
+        children += [
+            AccessBucketItem(self, label, f"{base}/{segment}", self.connection, access)
+            for segment, label, access in ACCESS_BUCKETS
+        ]
+        return children
 
 
 class _ListingItem(QgsDataCollectionItem):
@@ -100,7 +110,7 @@ class _ListingItem(QgsDataCollectionItem):
 
     def dataset_items(self, assets: list[dict]) -> list[QgsDataItem]:
         items: list[QgsDataItem] = []
-        for asset in sorted(assets, key=lambda a: (a.get("title") or "").lower()):
+        for asset in sort_by_title(assets):
             path = f"{self.path()}/{asset['id']}"
             if is_table(asset):
                 items.append(TableItem(self, asset, path, self.connection))
@@ -128,14 +138,17 @@ class MyContentItem(_ListingItem):
         return folders + self.dataset_items(client.assets(folder="root"))
 
 
-class OrganizationItem(_ListingItem):
-    """Datasets published to the organisation (or public) by other users."""
+class AccessBucketItem(_ListingItem):
+    """Datasets other users published with one access level (``org`` or ``public``)."""
+
+    def __init__(self, parent, name: str, path: str, connection: Connection, access: str):
+        super().__init__(parent, name, path, connection)
+        self.access = access
 
     def fetch_children(self):
         client = self.client()
         me_id = (client.me() or {}).get("id")
-        assets = [a for a in client.assets() if a.get("access") in ("org", "public") and a.get("owner_id") != me_id]
-        return self.dataset_items(assets)
+        return self.dataset_items(others_with_access(client.assets(), self.access, me_id))
 
 
 class DatasetLayerItem(QgsLayerItem):

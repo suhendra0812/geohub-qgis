@@ -16,6 +16,9 @@ PURE = [
     *sorted((SRC / "geohub_client").rglob("*.py")),
     *(PLUGIN / "edit" / f"{name}.py" for name in ("changes", "conflicts", "pull", "push")),
     *(PLUGIN / "offline" / f"{name}.py" for name in ("geometry", "layout", "reclone", "schema")),
+    PLUGIN / "browser" / "buckets.py",
+    PLUGIN / "item_info.py",
+    PLUGIN / "layer_source.py",
 ]
 QGIS_IMPORT = re.compile(r"^\s*(?:from|import)\s+(?:qgis|osgeo)\b", re.M)
 QT_DIRECT = re.compile(r"^\s*(?:from|import)\s+PyQt[56]\b", re.M)

@@ -81,6 +81,8 @@ def client_for_clone(path: str) -> GeoHubClient:
             f"{meta.portal_url}. Hubungkan lagi koneksi '{meta.connection}' ke {meta.portal_url} lewat "
             "GeoHub > Hubungkan…."
         )
+    if not conn.authcfg:
+        raise SyncError(f"Koneksi '{meta.connection}' sudah keluar. Masuk lagi lewat klik kanan koneksi > Masuk….")
     return make_client(conn.base_url, conn.authcfg)
 
 

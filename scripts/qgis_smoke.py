@@ -1,0 +1,193 @@
+"""Smoke test against a REAL QGIS install: no portal and no network needed.
+
+pytest covers the pure modules; this covers what a stub cannot, which is
+handing values to the real Qt/QGIS bindings. It imports every plugin module,
+builds the Browser tree, the dialogs and the search dock, runs a background
+task through the real task manager, sends PUT/DELETE through the real
+transport, re-keys a project layer, and loads/unloads the plugin with QGIS's
+mocked interface.
+
+Run it with QGIS's own Python, from a checkout or an extracted zip:
+
+    C:\\OSGeo4W\\bin\\python-qgis.bat scripts\\qgis_smoke.py [path containing geohub_qgis]
+
+The default path is the checkout's ``src``. Exit code 0 means every check passed.
+"""
+
+from __future__ import annotations
+
+import importlib
+import os
+import pkgutil
+import sys
+import tempfile
+import time
+import traceback
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# A throwaway profile and auth DB: nothing written here reaches the user's QGIS.
+os.environ["QGIS_CUSTOM_CONFIG_PATH"] = tempfile.mkdtemp(prefix="geohub-smoke-profile-")
+os.environ["QGIS_AUTH_DB_DIR_PATH"] = tempfile.mkdtemp(prefix="geohub-smoke-auth-")
+sys.path.insert(0, sys.argv[1] if len(sys.argv) > 1 else str(ROOT / "src"))
+
+from qgis.core import QgsApplication, QgsProject, QgsSettings, QgsVectorLayer  # noqa: E402
+
+app = QgsApplication([], True)
+app.initQgis()
+QgsSettings().setValue("geohub/connections/__smoke__/base_url", "http://127.0.0.1:9")
+QgsSettings().setValue("geohub/connections/__smoke__/authcfg", "smoke01")
+
+CHECKS: list[tuple[str, bool, str]] = []
+DEAD = "http://127.0.0.1:9"  # nothing listens: every request fails fast
+
+
+def check(name):
+    def wrap(fn):
+        try:
+            fn()
+            CHECKS.append((name, True, ""))
+        except Exception:  # noqa: BLE001 - reported below
+            CHECKS.append((name, False, traceback.format_exc()))
+        return fn
+
+    return wrap
+
+
+def wait_for(predicate, seconds: float = 10.0) -> None:
+    deadline = time.monotonic() + seconds
+    while not predicate():
+        if time.monotonic() > deadline:
+            raise TimeoutError("timed out")
+        app.processEvents()
+        time.sleep(0.01)
+
+
+@check("every module imports")
+def _imports():
+    import geohub_qgis
+
+    for module in pkgutil.walk_packages(geohub_qgis.__path__, "geohub_qgis."):
+        if "._vendor" not in module.name:
+            importlib.import_module(module.name)
+
+
+@check("transport maps network errors for every method")
+def _transport():
+    from geohub_qgis.network import QgisTransport
+
+    for method, body in (("GET", None), ("POST", b"{}"), ("PUT", b"{}"), ("DELETE", None)):
+        response = QgisTransport("").request(method, f"{DEAD}/api/me", body)
+        assert response.status == 0 and response.error, (method, response)
+
+
+@check("background task runs through the task manager")
+def _task():
+    from geohub_qgis.ui.common import run_in_background
+
+    got = []
+    run_in_background("smoke", lambda: 42, lambda result, error: got.append((result, error)))
+    wait_for(lambda: got)
+    assert got == [(42, None)], got
+
+
+@check("browser tree: signed in and signed out")
+def _browser():
+    from geohub_qgis.browser.items import ConnectionItem
+    from geohub_qgis.browser.provider import GeoHubDataItemProvider
+    from geohub_qgis.settings import Connection
+
+    root = GeoHubDataItemProvider().createDataItem("", None)
+    assert root.name() == "GeoHub"
+    names = [c.name() for c in ConnectionItem(root, Connection("a", DEAD, "x")).createChildren()]
+    assert names == ["Konten Saya", "Dibagikan ke saya", "Favorit", "Organisasi", "Publik"], names
+    (only,) = ConnectionItem(root, Connection("b", DEAD, "")).createChildren()
+    assert "Belum masuk" in only.name()
+
+
+@check("dialogs and the search dock build, and report a dead portal")
+def _dialogs():
+    from qgis.PyQt.QtWidgets import QMainWindow
+
+    from geohub_qgis.settings import Connection
+    from geohub_qgis.ui.connection_dialog import ConnectDialog
+    from geohub_qgis.ui.item_actions import ItemActions
+    from geohub_qgis.ui.item_properties_dialog import ItemPropertiesDialog
+    from geohub_qgis.ui.search_dock import SearchDock
+    from geohub_qgis.ui.sharing_dialog import SharingDialog
+
+    connection = Connection("__smoke__", DEAD, "smoke01")
+    dialog = ConnectDialog(None, connection)
+    assert dialog.name_edit.isReadOnly() and dialog.url_edit.text() == DEAD
+
+    class Iface:
+        def mainWindow(self):  # noqa: N802 - QGIS API
+            return window
+
+    window = QMainWindow()
+    actions = ItemActions(Iface(), lambda *_: None)
+    properties = ItemPropertiesDialog(connection, "a1", actions)
+    sharing = SharingDialog(connection, "a1")
+    wait_for(lambda: "Gagal" in properties.status.text() and "Gagal" in sharing.status.text())
+
+    dock = SearchDock(actions)
+    assert dock.connection_combo.findData("__smoke__") >= 0
+    dock.query_edit.setText("jalan")
+    dock.search()
+    wait_for(lambda: "gagal" in dock.status.text())
+
+
+@check("a project layer is re-keyed after signing in again")
+def _rekey():
+    from geohub_qgis.layer_auth import layer_target, rekey_project_layers
+    from geohub_qgis.layer_source import ogc_layer_uri, parse_source
+    from geohub_qgis.settings import Connection
+
+    layer = QgsVectorLayer(ogc_layer_uri(DEAD, "a1", "gone001"), "smoke", "OAPIF")
+    QgsProject.instance().addMapLayer(layer, False)
+    try:
+        found = layer_target(layer)
+        assert found is not None and found[1].asset_id == "a1", found
+        assert rekey_project_layers(Connection("__smoke__", DEAD, "smoke01")) == 1
+        assert parse_source(layer.source())["authcfg"] == "smoke01", layer.source()
+    finally:
+        QgsProject.instance().removeMapLayer(layer.id())
+
+
+@check("freeze watch starts and stops")
+def _freeze_watch():
+    from geohub_qgis import freeze_watch
+
+    os.environ[freeze_watch.ENV_VAR] = "1"
+    try:
+        watch = freeze_watch.start_if_enabled()
+        assert watch is not None
+        freeze_watch.stop()
+    finally:
+        del os.environ[freeze_watch.ENV_VAR]
+
+
+@check("plugin loads and unloads with the mocked interface")
+def _plugin():
+    from qgis.testing.mocked import get_iface
+
+    import geohub_qgis
+
+    plugin = geohub_qgis.classFactory(get_iface())
+    plugin.initGui()
+    plugin.show_search()
+    assert plugin.search_dock is not None
+    plugin.unload()
+
+
+for name, ok, detail in CHECKS:
+    print(("ok   " if ok else "FAIL ") + name)
+    if detail:
+        print(detail)
+failed = [name for name, ok, _ in CHECKS if not ok]
+print(f"{len(CHECKS) - len(failed)}/{len(CHECKS)} checks passed")
+sys.stdout.flush()
+# Skip interpreter teardown: tearing down QGIS with live Qt widgets crashes it
+# on exit, which would hide the result behind a meaningless exit code.
+os._exit(1 if failed else 0)
