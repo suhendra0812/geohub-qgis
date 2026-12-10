@@ -99,7 +99,12 @@ def changelog_field(source: Path, limit: int = 3) -> str:
     out: list[str] = []
     seen = 0
     for line in source.read_text(encoding="utf-8").splitlines():
+        if line.startswith("[") and "]: " in line:
+            break  # link references at the bottom
         if line.startswith("## "):
+            if seen and out and not out[-1].startswith("  "):
+                out.pop()  # the previous release had no entries (an empty Unreleased)
+                seen -= 1
             seen += 1
             if seen > limit:
                 break
