@@ -12,11 +12,10 @@ Edit GeoHub layers directly from QGIS and push changes back with conflict detect
 
 ## Install
 
-From a GeoHub portal: *Plugins > Manage and Install Plugins > Settings > Add
-repository* with `<GeoHub URL>/qgis/plugins.xml`, then install *GeoHub*.
-
-From a zip: build it with `python scripts/make_zip.py` and use *Install from
-ZIP* with `dist/geohub_qgis-<version>.zip`.
+The plugin is distributed as a zip, `geohub_qgis-<version>.zip`: build it with
+`python scripts/make_zip.py` (or take the `geohub-qgis-plugin-py3.12` artifact of a CI
+run), then in QGIS use *Plugins > Manage and Install Plugins > Install from ZIP*.
+To update, install the newer zip the same way.
 
 ## Repository
 

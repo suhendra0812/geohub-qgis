@@ -116,11 +116,15 @@ $env:GEOHUB_TEST_KEY='...'              # read/write key of a user who may creat
 & C:\OSGeo4W\bin\python-qgis.bat scripts\headless_check_clone_source.py
 ```
 
-## Distribution via the GeoHub web image
+## Distribution
 
-The GeoHub web image (`docker compose build web` in the `geohub` repository)
-packages this plugin from the sibling folder `../geohub-qgis`. It builds
-**whatever is checked out there**: the current branch, including uncommitted
-edits. Check out the release you mean to ship (and keep the working tree clean)
-before building the image. `.dockerignore` keeps `.venv`, `.git`, `dist` and
-caches out of the build context.
+The plugin is shared as a zip; there is no plugin repository (`plugins.xml`)
+yet, and the GeoHub portal neither builds nor serves it.
+
+1. Bump the version and update `CHANGELOG.md` (see *Releasing*).
+2. Build from a clean checkout of the release commit:
+   `python scripts/make_zip.py` gives `dist/geohub_qgis-<version>.zip`. Every
+   CI run also uploads the zip as an artifact (`geohub-qgis-plugin-py3.12`).
+3. Hand the zip to users, who install it with *Plugins > Manage and Install
+   Plugins > Install from ZIP*. QGIS does not update a zip install by itself;
+   users install the next zip the same way.

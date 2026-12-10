@@ -11,6 +11,11 @@
 - The plugin zip is built by `scripts/make_zip.py` (was `build_zip.py`);
   `scripts/install_local.py` installs a checkout into a QGIS profile.
 
+### Removed
+
+- The plugin repository template (`plugins.xml.template`): the plugin is
+  distributed as a zip only, and the GeoHub web image no longer packages it.
+
 ## [0.1.0] - 2026-12-03
 
 ### Added
