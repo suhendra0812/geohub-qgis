@@ -1,3 +1,54 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[project]
+name = "geohub-client"
+dynamic = ["version"]
+description = "Synchronous, dependency-free Python client for the GeoHub REST API. Built to be vendored into the GeoHub QGIS plugin."
+readme = "README.md"
+authors = [{ name = "PT Jababeka" }]
+requires-python = ">=3.10"
+# Stdlib only, on purpose: the client is vendored into the QGIS plugin zip,
+# and a stock QGIS install ships no pip-installed packages.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.5", "mypy>=1.10,<2.0"]
+
+[project.urls]
+Source = "https://github.com/suhendra0812/geohub-qgis"
+
+[tool.hatch.version]
+# Single source: bump __version__ in _version.py.
+path = "src/geohub_client/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/geohub_client"]
+
+# The QGIS plugin (src/geohub_qgis) is NOT part of the wheel. It ships as a
+# QGIS plugin zip built by scripts/make_zip.py, with geohub_client vendored.
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = ["src"]
+filterwarnings = ["error"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["geohub_client", "geohub_qgis"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+warn_unused_configs = true
+ignore_missing_imports = true
+files = ["src/geohub_client"]

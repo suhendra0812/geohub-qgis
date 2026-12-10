@@ -11,7 +11,7 @@ Environment:
 
 Example (PowerShell):
   $env:QT_QPA_PLATFORM='offscreen'
-  & C:\\OSGeo4W\\bin\\python-qgis.bat apps\\qgis-plugin\\scripts\\headless_check_task6.py
+  & C:\\OSGeo4W\\bin\\python-qgis.bat scripts\\headless_check_task6.py
 
 Exits non-zero on the first failed check. Keys are never printed.
 """
@@ -26,7 +26,7 @@ from pathlib import Path
 
 PROFILE = tempfile.mkdtemp(prefix="geohub-qgis-check-")
 os.environ["QGIS_AUTH_DB_DIR_PATH"] = PROFILE
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from qgis.core import Qgis, QgsApplication, QgsVectorLayer  # noqa: E402
 from qgis.PyQt.QtCore import QUrl  # noqa: E402
@@ -57,7 +57,7 @@ def live_features(client, asset_id: str) -> dict[str, dict]:
 
 
 def ogc_layer(base: str, asset_id: str, authcfg: str) -> QgsVectorLayer:
-    from geohub_qgis.qgis_io.browser import ogc_layer_uri
+    from geohub_qgis.browser.items import ogc_layer_uri
 
     # Same URI string the browser builds: url='{base}/ogc' typename='{id}' authcfg='{authcfg}'
     return QgsVectorLayer(ogc_layer_uri(base, asset_id, authcfg), "check", "OAPIF")
@@ -70,7 +70,7 @@ def check_plugin_lifecycle() -> None:
     from qgis.PyQt.QtWidgets import QMainWindow, QMenu
 
     import geohub_qgis
-    from geohub_qgis.qgis_io.dialogs import ConnectDialog
+    from geohub_qgis.ui.connection_dialog import ConnectDialog
 
     class StubIface(QObject):
         currentLayerChanged = pyqtSignal(object)
@@ -116,14 +116,16 @@ def check_plugin_lifecycle() -> None:
 
 def run(base: str, key: str, dataset: str, restricted_key: str | None) -> None:
     # 1. imports
-    import geohub_qgis.qgis_io.browser as browser
-    import geohub_qgis.qgis_io.client as client_mod
-    import geohub_qgis.qgis_io.connection as connection
-    import geohub_qgis.qgis_io.dialogs  # noqa: F401
+    import geohub_client
+    import geohub_qgis.browser.items as browser
+    import geohub_qgis.browser.provider  # noqa: F401
     import geohub_qgis.plugin  # noqa: F401
+    import geohub_qgis.settings as connection
+    import geohub_qgis.ui.connection_dialog  # noqa: F401
+    from geohub_qgis.network import make_client
 
-    check(True, "imports: qgis_io.client, connection, browser, dialogs, plugin")
-    ApiError, GeoHubClient = client_mod.ApiError, client_mod.GeoHubClient
+    check(True, "imports: geohub_client, network, settings, browser, ui, plugin")
+    ApiError = geohub_client.ApiError
 
     # 2. auth config (throwaway auth DB) and /api/me
     manager = QgsApplication.authManager()
@@ -139,7 +141,7 @@ def run(base: str, key: str, dataset: str, restricted_key: str | None) -> None:
     header = bytes(req.rawHeader(b"Authorization")).decode()
     check(header == f"Bearer {key}", "auth config adds 'Authorization: Bearer <key>'")
 
-    client = GeoHubClient(base, authcfg)
+    client = make_client(base, authcfg)
     me = client.me()
     check(bool(me.get("display_name")), f"me() -> display_name {me.get('display_name')!r}")
 
@@ -169,7 +171,7 @@ def run(base: str, key: str, dataset: str, restricted_key: str | None) -> None:
 
     bad_cfg = connection.create_auth_config("wrong", "ghk_wrong_key_for_headless_check")
     try:
-        GeoHubClient(base, bad_cfg).me()
+        make_client(base, bad_cfg).me()
         check(False, "wrong key raises ApiError")
     except ApiError as exc:
         check(exc.status == 401, f"wrong key -> ApiError {exc.status}: {exc.message}")
@@ -197,7 +199,7 @@ def run(base: str, key: str, dataset: str, restricted_key: str | None) -> None:
 
     if restricted_key:
         rcfg = connection.create_auth_config("restricted", restricted_key)
-        rclient = GeoHubClient(base, rcfg)
+        rclient = make_client(base, rcfg)
         rme = rclient.me()
         check(rme["id"] != me["id"], f"restricted user {rme.get('display_name')!r}")
         rrows = live_features(rclient, dataset)

@@ -35,7 +35,7 @@ from pathlib import Path
 
 PROFILE = tempfile.mkdtemp(prefix="geohub-qgis-check-")
 os.environ["QGIS_AUTH_DB_DIR_PATH"] = PROFILE
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from qgis.core import Qgis, QgsApplication, QgsFeedback, QgsProject, QgsVectorLayerUtils  # noqa: E402
 
@@ -133,11 +133,11 @@ def table(path: str, sql: str) -> list[tuple]:
 
 
 def run(base: str, key: str, restricted_key: str, imported: str | None, folder: str, cleanup: list) -> None:
-    from geohub_qgis.core.changes import detect_changes, row_hash
-    from geohub_qgis.qgis_io import clone as clone_mod
-    from geohub_qgis.qgis_io import connection
-    from geohub_qgis.qgis_io.client import GeoHubClient
-    from geohub_qgis.qgis_io.dialogs import IMPORTED_MESSAGE, clone_finished_messages
+    from geohub_qgis import settings as connection
+    from geohub_qgis.edit.changes import detect_changes, row_hash
+    from geohub_qgis.network import make_client
+    from geohub_qgis.offline import clone as clone_mod
+    from geohub_qgis.ui.clone_dialog import IMPORTED_MESSAGE, clone_finished_messages
 
     manager = QgsApplication.authManager()
     manager.setPasswordHelperEnabled(False)
@@ -146,7 +146,7 @@ def run(base: str, key: str, restricted_key: str, imported: str | None, folder: 
     rcfg = connection.create_auth_config("restricted", restricted_key)
     owner = connection.Connection("owner", base, authcfg)
     restricted = connection.Connection("restricted", base, rcfg)
-    client, rclient = GeoHubClient(base, authcfg), GeoHubClient(base, rcfg)
+    client, rclient = make_client(base, authcfg), make_client(base, rcfg)
 
     restricted_id = rclient.me()["id"]
     ds_id = create_fixture(base, key, restricted_id)
@@ -158,7 +158,7 @@ def run(base: str, key: str, restricted_key: str, imported: str | None, folder: 
     check(os.path.isfile(info.path) and info.path.endswith(".gpkg"), f"clone written to {Path(info.path).name}")
     check(set(info.layers) == {"point", "polygon", "none"}, f"families {sorted(info.layers)}")
     check(all(n.endswith(s) for n, s in zip(
-        [info.layers["point"], info.layers["polygon"], info.layers["none"]], ["_titik", "_area", "_tanpa_geometri"])),
+        [info.layers["point"], info.layers["polygon"], info.layers["none"]], ["_titik", "_area", "_tanpa_geometri"], strict=True)),
         f"layer names {list(info.layers.values())}")
     check(info.skipped == 1, f"GeometryCollection skip count {info.skipped}")
 
@@ -323,8 +323,8 @@ def check_wiring() -> None:
     from qgis.PyQt.QtWidgets import QMainWindow, QMenu
 
     import geohub_qgis
-    from geohub_qgis.qgis_io.clone import default_clone_folder
-    from geohub_qgis.qgis_io.dialogs import CloneDialog
+    from geohub_qgis.offline.clone import default_clone_folder
+    from geohub_qgis.ui.clone_dialog import CloneDialog
 
     class Iface(QObject):
         currentLayerChanged = pyqtSignal(object)
@@ -362,8 +362,8 @@ def check_wiring() -> None:
     plugin.unload()
 
     # CloneTask reports errors through on_done (run synchronously here, unreachable portal)
-    from geohub_qgis.qgis_io.clone import CloneTask
-    from geohub_qgis.qgis_io.connection import Connection
+    from geohub_qgis.offline.clone import CloneTask
+    from geohub_qgis.settings import Connection
 
     outcome: list = []
     task = CloneTask(Connection("x", "http://127.0.0.1:9", ""), {"id": "x", "title": "x"}, PROFILE,

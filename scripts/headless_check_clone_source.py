@@ -37,7 +37,7 @@ from pathlib import Path
 
 PROFILE = tempfile.mkdtemp(prefix="geohub-qgis-check-")
 os.environ["QGIS_AUTH_DB_DIR_PATH"] = PROFILE
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from qgis.core import Qgis, QgsApplication, QgsFeature, QgsFeedback, QgsGeometry, QgsProject, QgsVectorLayer  # noqa: E402
 
@@ -138,7 +138,7 @@ def make_iface():
 
 def open_by_hand(path: str, project: QgsProject, stale: str | None = None) -> list[QgsVectorLayer]:
     """Add the clone's layers as a user would via *Add Vector Layer* (no plugin involved)."""
-    from geohub_qgis.qgis_io.clone import CLONE_PROPERTY, clone_layers
+    from geohub_qgis.offline.clone import CLONE_PROPERTY, clone_layers
 
     layers = []
     for name in clone_layers(path).values():
@@ -155,11 +155,13 @@ def same(a: str | None, b: str) -> bool:
 
 
 def run(base: str, key: str, folder: str, cleanup: list) -> None:
+    import geohub_client
     import geohub_qgis
-    from geohub_qgis.qgis_io import clone as clone_mod
-    from geohub_qgis.qgis_io import connection, sync
-    from geohub_qgis.qgis_io.client import GeoHubClient
-    from geohub_qgis.qgis_io.dialogs import push_summary_text
+    from geohub_qgis import settings as connection
+    from geohub_qgis.edit import sync
+    from geohub_qgis.network import make_client
+    from geohub_qgis.offline import clone as clone_mod
+    from geohub_qgis.ui.push_edits_dialog import push_summary_text
 
     manager = QgsApplication.authManager()
     manager.setPasswordHelperEnabled(False)
@@ -167,7 +169,7 @@ def run(base: str, key: str, folder: str, cleanup: list) -> None:
     authcfg = connection.create_auth_config("owner", key)
     owner = connection.Connection("owner", base, authcfg)
     connection.save_connection(owner)
-    client = GeoHubClient(base, authcfg)
+    client = make_client(base, authcfg)
     ds = create_fixture(base, key)
     cleanup.append(ds)
     print(f"fixture dataset {ds}")
@@ -250,7 +252,7 @@ def run(base: str, key: str, folder: str, cleanup: list) -> None:
 
     # ---------------------------------------------------------------- connection portal check
     connection.save_connection(connection.Connection("owner", base + "/", authcfg))
-    check(isinstance(sync.client_for_clone(moved), GeoHubClient), "connection URL with a trailing slash accepted")
+    check(isinstance(sync.client_for_clone(moved), geohub_client.GeoHubClient), "connection URL with a trailing slash accepted")
     connection.save_connection(connection.Connection("owner", "https://portal-lain.example.id", authcfg))
     try:
         sync.client_for_clone(moved)
