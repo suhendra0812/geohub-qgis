@@ -58,10 +58,10 @@ Install the zip via *Plugins > Manage and Install Plugins > Install from ZIP*.
 
 ## Releasing
 
-Bump `version=` in `src/geohub_qgis/metadata.txt` (and `__version__` in
-`src/geohub_client/_version.py` when the client changed) and add a section to
-`CHANGELOG.md`. `make_zip.py` writes the newest entries into the zip's
-`metadata.txt`, where QGIS shows them.
+The version follows GeoHub's; see [VERSIONING.md](VERSIONING.md) for the
+numbering and the release steps (`scripts/bump_version.py`, a `vX.Y.Z` tag, and
+the `Release` workflow). `make_zip.py` writes the newest CHANGELOG entries into
+the zip's `metadata.txt`, where QGIS shows them.
 
 ## Headless checks (QGIS side)
 
@@ -121,10 +121,10 @@ $env:GEOHUB_TEST_KEY='...'              # read/write key of a user who may creat
 The plugin is shared as a zip; there is no plugin repository (`plugins.xml`)
 yet, and the GeoHub portal neither builds nor serves it.
 
-1. Bump the version and update `CHANGELOG.md` (see *Releasing*).
-2. Build from a clean checkout of the release commit:
-   `python scripts/make_zip.py` gives `dist/geohub_qgis-<version>.zip`. Every
-   CI run also uploads the zip as an artifact (`geohub-qgis-plugin-py3.12`).
-3. Hand the zip to users, who install it with *Plugins > Manage and Install
+1. Publish a version (see [VERSIONING.md](VERSIONING.md)). The tag's GitHub
+   Release carries `geohub_qgis-<version>.zip`. For a local build,
+   `python scripts/make_zip.py` gives the same zip in `dist/`, and every CI run
+   uploads one as an artifact (`geohub-qgis-plugin-py3.12`).
+2. Hand the zip to users, who install it with *Plugins > Manage and Install
    Plugins > Install from ZIP*. QGIS does not update a zip install by itself;
    users install the next zip the same way.

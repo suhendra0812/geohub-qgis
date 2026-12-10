@@ -29,4 +29,5 @@ Two packages under `src/`:
 See [docs/development.md](docs/development.md) for the layout, setup, tests,
 headless QGIS checks and distribution, and
 [docs/testing-playbook.md](docs/testing-playbook.md) for the manual tests.
-Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+Changes are listed in [CHANGELOG.md](CHANGELOG.md); versions follow GeoHub's
+(see [docs/VERSIONING.md](docs/VERSIONING.md)).

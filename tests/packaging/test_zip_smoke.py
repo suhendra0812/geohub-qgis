@@ -57,6 +57,16 @@ def test_changelog_field_from_markdown(tmp_path):
     assert make_zip.changelog_field(source, limit=1) == "0.2.0 - 2026-12-10\n      Changed:\n      Bold and code"
 
 
+def test_changelog_field_skips_empty_unreleased_and_links(tmp_path):
+    source = tmp_path / "CHANGELOG.md"
+    source.write_text(
+        "# Changelog\n\n## [Unreleased]\n\n## [0.2.0] - 2026-12-10\n\n- Two\n\n"
+        "[Unreleased]: https://example.test/compare\n",
+        encoding="utf-8",
+    )
+    assert make_zip.changelog_field(source) == "0.2.0 - 2026-12-10\n      Two"
+
+
 def test_source_checkout_uses_src_client():
     import geohub_client
 
