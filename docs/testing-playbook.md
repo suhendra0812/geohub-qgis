@@ -147,3 +147,20 @@ Vector tiles, publish and Processing:
     folder) adds the group; *Kirim edit* and *Ambil data terbaru* on a clone
     layer report counts in the log; on a normal layer they fail with a clear
     message. Run *Clone dataset* in batch mode for two ids.
+
+Map Studio maps:
+
+34. In GeoHub's Map Studio, save a map with a hosted dataset, an uploaded
+    GeoJSON layer with unique-value symbology and labels, a basemap (e.g. ESRI
+    satellite) and an XYZ or WMS layer. In QGIS, Browser > *Peta* lists it;
+    double-click (or *Buka peta di QGIS*) adds a group of that name with the
+    layers in the same order, basemap at the bottom, canvas at the saved view.
+35. Opacity, hidden layers, fill/stroke colours, categories and labels match
+    the web map; the message bar lists anything not applied (filters, rasters,
+    live layers, a dataset you cannot read).
+36. The search dock, type *Peta*: the button reads *Buka peta* and opens it too.
+37. In QGIS, arrange a project with one GeoHub layer, one local vector layer
+    (under 5,000 features) with a categorized style, and an OpenStreetMap XYZ
+    layer. *GeoHub > Simpan proyek sebagai peta GeoHub…* lists the layers, then
+    the new map opens in Map Studio with the same layers, style, basemap and
+    view. A local layer over 5,000 features and a raster are listed as left out.

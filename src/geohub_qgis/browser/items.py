@@ -32,26 +32,26 @@ ROOT_PATH = "geohub:"
 SIGNED_OUT = "Belum masuk. Klik kanan koneksi > Masuk…"
 
 
-def tile_renderer() -> QgsVectorTileBasicRenderer:
+def tile_renderer(
+    fill: QColor | None = None, stroke: QColor | None = None, point: QColor | None = None
+) -> QgsVectorTileBasicRenderer:
     """A plain style for every geometry type: GeoHub's tiles carry one layer, ``features``."""
+    fill = fill or QColor(77, 140, 190, 110)
+    stroke = stroke or QColor(30, 80, 130)
+    point = point or QColor(214, 96, 77)
     renderer = QgsVectorTileBasicRenderer()
-    renderer.setStyles(
-        QgsVectorTileBasicRenderer.simpleStyle(
-            QColor(77, 140, 190, 110), QColor(30, 80, 130), 0.4, QColor(30, 80, 130), 0.6,
-            QColor(214, 96, 77), QColor(255, 255, 255), 2.0,
-        )
-    )  # fmt: skip
+    renderer.setStyles(QgsVectorTileBasicRenderer.simpleStyle(fill, stroke, 0.4, stroke, 0.6, point, QColor(255, 255, 255), 2.0))
     return renderer
 
 
-def add_dataset_to_map(connection: Connection, asset: dict, tiles: bool | None = None):
-    """Add ``asset`` to the project; return the layer, or None when it could not be loaded.
+def make_dataset_layer(connection: Connection, asset: dict, tiles: bool | None = None, name: str | None = None):
+    """A layer for ``asset`` (not yet in the project), or None when it could not be loaded.
 
     ``tiles`` None picks by size: large datasets open as vector tiles (fast,
     display only), the rest as read-only OAPIF feature layers (attribute table
     and selection work). ``True``/``False`` force one form.
     """
-    name = asset.get("title") or asset["id"]
+    name = name or asset.get("title") or asset["id"]
     if tiles is None:
         tiles = prefer_tiles(asset)
     if tiles:
@@ -60,9 +60,14 @@ def add_dataset_to_map(connection: Connection, asset: dict, tiles: bool | None =
             layer.setRenderer(tile_renderer())
     else:
         layer = QgsVectorLayer(ogc_layer_uri(connection.base_url, asset["id"], connection.authcfg), name, OGC_PROVIDER)
-    if not layer.isValid():
-        return None
-    QgsProject.instance().addMapLayer(layer)
+    return layer if layer.isValid() else None
+
+
+def add_dataset_to_map(connection: Connection, asset: dict, tiles: bool | None = None):
+    """Add ``asset`` to the project; return the layer, or None when it could not be loaded."""
+    layer = make_dataset_layer(connection, asset, tiles)
+    if layer is not None:
+        QgsProject.instance().addMapLayer(layer)
     return layer
 
 
@@ -104,10 +109,12 @@ class ConnectionItem(QgsDataCollectionItem):
             AssetListItem(self, label, f"{base}/{segment}", self.connection, filters)
             for segment, label, filters in SERVER_BUCKETS
         ]
+
         children += [
             AccessBucketItem(self, label, f"{base}/{segment}", self.connection, access)
             for segment, label, access in ACCESS_BUCKETS
         ]
+        children.append(MapListItem(self, "Peta", f"{base}/maps", self.connection))
         return children
 
 
@@ -172,6 +179,24 @@ class AccessBucketItem(_ListingItem):
         client = self.client()
         me_id = (client.me() or {}).get("id")
         return self.dataset_items(others_with_access(client.assets(), self.access, me_id))
+
+
+class MapListItem(_ListingItem):
+    """Map Studio maps the caller can see; opening one adds its layers to the project."""
+
+    def fetch_children(self):
+        maps = self.client().assets(asset_type="map")
+        return [MapItem(self, a, f"{self.path()}/{a['id']}", self.connection) for a in sort_by_title(maps)]
+
+
+class MapItem(QgsDataItem):
+    def __init__(self, parent, asset: dict, path: str, connection: Connection):
+        super().__init__(Qgis.BrowserItemType.Custom, parent, asset.get("title") or asset["id"], path, "GeoHub")
+        self.asset = asset
+        self.connection = connection
+        self.setIcon(QgsApplication.getThemeIcon("/mActionAddMap.svg"))
+        self.setToolTip(asset.get("description") or "Peta Map Studio (klik ganda untuk membuka)")
+        self.setState(Qgis.BrowserItemState.Populated)
 
 
 class DatasetLayerItem(QgsLayerItem):

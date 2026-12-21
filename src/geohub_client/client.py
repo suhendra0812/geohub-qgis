@@ -56,9 +56,11 @@ class GeoHubClient:
     def asset(self, asset_id: str) -> dict[str, Any]:
         return self._request("GET", f"/api/assets/{quote(asset_id, safe='')}")  # type: ignore[no-any-return]
 
-    def create_asset(self, title: str, config: dict[str, Any], **fields: Any) -> dict[str, Any]:
-        """Create a dataset (``description``, ``tags``, ``access``, ``folder`` in ``fields``); returns it."""
-        body = {"type": "dataset", "title": title, "config": config, **{k: v for k, v in fields.items() if v is not None}}
+    def create_asset(
+        self, title: str, config: dict[str, Any], asset_type: str = "dataset", **fields: Any
+    ) -> dict[str, Any]:
+        """Create an asset, a dataset by default (``description``, ``tags``, ``access``, ``folder`` in ``fields``)."""
+        body = {"type": asset_type, "title": title, "config": config, **{k: v for k, v in fields.items() if v is not None}}
         return self._request("POST", "/api/assets", body=body)  # type: ignore[no-any-return]
 
     def update_asset(self, asset_id: str, **fields: Any) -> dict[str, Any]:

@@ -4,6 +4,8 @@ src/geohub_qgis/browser/items.py::AccessBucketItem
 src/geohub_qgis/browser/items.py::AssetListItem
 src/geohub_qgis/browser/items.py::DatasetLayerItem
 src/geohub_qgis/browser/items.py::GeoHubRootItem
+src/geohub_qgis/browser/items.py::MapItem
+src/geohub_qgis/browser/items.py::MapListItem
 src/geohub_qgis/browser/items.py::MyContentItem
 src/geohub_qgis/browser/items.py::TableItem
 src/geohub_qgis/edit/pull.py::PullPlan
