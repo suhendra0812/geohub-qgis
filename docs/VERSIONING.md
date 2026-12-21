@@ -1,23 +1,46 @@
 # Versioning
 
-The plugin follows the version of [GeoHub](https://github.com/suhendra0812/geohub)
-(see its `docs/VERSIONING.md`): [Semantic Versioning](https://semver.org/) in its
-`0.x` form, with no pre-release labels (no `-alpha` or `-beta`).
+The plugin has its own version, independent of GeoHub's:
+[Semantic Versioning](https://semver.org/) in its `0.x` form, with no
+pre-release labels (no `-alpha` or `-beta`). Which GeoHub versions it works
+with is a separate, stated range (see *Compatibility*).
 
 ## Numbering
 
-`MAJOR.MINOR` is the GeoHub version the plugin is built and tested against.
-Plugin X.Y.* works with GeoHub X.Y.*; the patch number is the plugin's own.
-
 | Change | Bump | Example |
 |---|---|---|
-| A new GeoHub milestone the plugin follows | minor, to GeoHub's | 0.7.x → 0.8.0 |
-| Plugin-only fixes, no new behaviour | patch | 0.7.0 → 0.7.1 |
-| GeoHub 1.0.0 | major | 0.x → 1.0.0 |
+| New plugin feature, or a change in behaviour | minor | 0.8.0 → 0.9.0 |
+| Fixes only, no new behaviour | patch | 0.8.0 → 0.8.1 |
+| First release that commits to stable behaviour | major | 0.x → 1.0.0 |
 
-A GeoHub patch release needs no plugin release. When GeoHub moves to a new
-minor version, release the plugin with that version even if the plugin did not
-change, so users can match the two at a glance.
+While the major version is 0, a minor version may change behaviour or require a
+manual step; its CHANGELOG entry says so under **Changed** or **Removed**.
+
+Why not follow GeoHub's number: the plugin depends only on GeoHub's API (sync,
+OGC features, API keys, items), which changed far less often than GeoHub
+releases. Plugin releases are also driven by QGIS (new versions, API changes)
+and by plugin features, so tying the two would force empty releases.
+
+## Compatibility
+
+The plugin states the GeoHub versions it supports:
+
+- **Minimum:** the oldest GeoHub that has every endpoint the plugin calls.
+  Today that is **GeoHub 0.6.0**, the first release with the OGC API Features
+  endpoints (`/ogc`); the sync, API-key, sharing, team and favourite endpoints
+  were already there.
+- **Tested against:** the newest GeoHub release the plugin was checked with,
+  named in each CHANGELOG entry.
+
+| Plugin | GeoHub (minimum) | Tested with |
+|---|---|---|
+| 0.8.0 | 0.6.0 | 0.13.0 |
+| 0.7.0 | 0.6.0 | 0.7.0 |
+
+When a GeoHub release changes an endpoint the plugin uses, the plugin's next
+release adapts to it and raises the minimum if the old behaviour is gone. Add a
+row to the table and note it in the CHANGELOG. GeoHub's own `CHANGELOG.md`
+lists such changes; a GeoHub release that changes none needs no plugin release.
 
 ## Where the version lives
 
@@ -35,6 +58,7 @@ fails when they differ, when the version has a pre-release label, or when
 
 1. Move the entries under `## [Unreleased]` in `CHANGELOG.md` into a new
    `## [X.Y.Z] - YYYY-MM-DD` section, and update the compare links at the bottom.
+   State the minimum and tested GeoHub versions at the top of the section.
 2. Run the bump script. It sets both versions and refuses a version without a
    CHANGELOG section:
    ```sh
@@ -58,6 +82,7 @@ and Install Plugins > Install from ZIP*.
 
 ## History
 
-0.1.0 was the first plugin version and was never tagged. The next version jumps
-to 0.7.0 to line up with GeoHub 0.7.0, the first GeoHub release that no longer
-bundles the plugin.
+0.1.0 was the first plugin version and was never tagged. 0.7.0, the first
+tagged release, was numbered to match GeoHub 0.7.0. From 0.8.0 the plugin
+versions independently, so the next release after 0.7.0 is 0.8.0 even though
+GeoHub is at 0.13.0.

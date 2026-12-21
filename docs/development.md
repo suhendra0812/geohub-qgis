@@ -65,8 +65,8 @@ Install the zip via *Plugins > Manage and Install Plugins > Install from ZIP*.
 
 ## Releasing
 
-The version follows GeoHub's; see [VERSIONING.md](VERSIONING.md) for the
-numbering and the release steps (`scripts/bump_version.py`, a `vX.Y.Z` tag, and
+The plugin has its own version; see [VERSIONING.md](VERSIONING.md) for the
+numbering, the supported GeoHub range and the release steps (`scripts/bump_version.py`, a `vX.Y.Z` tag, and
 the `Release` workflow). `make_zip.py` writes the newest CHANGELOG entries into
 the zip's `metadata.txt`, where QGIS shows them.
 
