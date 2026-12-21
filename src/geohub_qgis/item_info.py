@@ -55,6 +55,11 @@ def can_add_to_map(asset: Asset) -> bool:
     return asset.get("type") == "dataset" and not is_table(asset)
 
 
+def is_map(asset: Asset) -> bool:
+    """A Map Studio map: it opens in QGIS as a layer group rather than as one layer."""
+    return asset.get("type") == "map"
+
+
 def can_clone(asset: Asset) -> bool:
     return asset.get("type") == "dataset"
 

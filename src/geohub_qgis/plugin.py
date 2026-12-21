@@ -22,6 +22,7 @@ from .ui.clone_dialog import start_clone, start_reclone
 from .ui.conflict_dialog import show_conflicts
 from .ui.connection_dialog import ConnectDialog
 from .ui.item_actions import ItemActions
+from .ui.publish_map_dialog import start_publish_map
 from .ui.publish_vector_dialog import start_publish
 from .ui.pull_action import start_pull
 from .ui.push_edits_dialog import start_push
@@ -51,6 +52,7 @@ class GeoHubPlugin:
         self.search_action: QAction | None = None
         self.other_form_action: QAction | None = None
         self.publish_action: QAction | None = None
+        self.publish_map_action: QAction | None = None
         self.properties_action: QAction | None = None
         self.sharing_action: QAction | None = None
         self.portal_action: QAction | None = None
@@ -81,6 +83,8 @@ class GeoHubPlugin:
         self.clone_layer_action.triggered.connect(self._clone_active_layer)
         self.publish_action = QAction("Publikasikan layer ke GeoHub…", main)
         self.publish_action.triggered.connect(lambda: self.publish_layer(self.iface.activeLayer()))
+        self.publish_map_action = QAction("Simpan proyek sebagai peta GeoHub…", main)
+        self.publish_map_action.triggered.connect(lambda: self.publish_map())
         self.other_form_action = QAction("Tambahkan sebagai vector tile", main)
         self.other_form_action.triggered.connect(self._add_other_form)
         self.push_action = QAction("Kirim edit", main)
@@ -97,6 +101,7 @@ class GeoHubPlugin:
         self.menu.addAction(self.connect_action)
         self.menu.addAction(self.search_action)
         self.menu.addAction(self.publish_action)
+        self.menu.addAction(self.publish_map_action)
         self.menu.addSeparator()
         for action in self.item_actions():
             self.menu.addAction(action)
@@ -129,6 +134,7 @@ class GeoHubPlugin:
         self.browser_gui_provider.actions = self.actions
         self.browser_gui_provider.open_search = self.show_search
         self.browser_gui_provider.publish = lambda layer, connection: self.publish_layer(layer, connection)
+        self.browser_gui_provider.publish_map = lambda connection: self.publish_map(connection)
         QgsGui.dataItemGuiProviderRegistry().addProvider(self.browser_gui_provider)
 
     def sync_actions(self) -> list[QAction]:
@@ -177,7 +183,7 @@ class GeoHubPlugin:
         self.connect_action = self.push_action = self.pull_action = None
         self.conflicts_action = self.reclone_action = self.about_action = None
         self.search_action = self.properties_action = self.sharing_action = None
-        self.other_form_action = self.publish_action = None
+        self.other_form_action = self.publish_action = self.publish_map_action = None
         self.portal_action = self.clone_layer_action = None
         self.actions = None
         freeze_watch.stop()
@@ -318,6 +324,10 @@ class GeoHubPlugin:
         if layer is not None and layer.type() != Qgis.LayerType.Vector:
             layer = None
         start_publish(self.iface, layer, connection, on_done=self._refresh_browser)
+
+    def publish_map(self, connection: Connection | None = None) -> None:
+        """Open *Simpan proyek sebagai peta GeoHub…* (the project's layers and view as a Map Studio map)."""
+        start_publish_map(self.iface, connection, on_done=self._refresh_browser)
 
     def show_search(self) -> None:
         if self.actions is None:

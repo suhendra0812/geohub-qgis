@@ -101,7 +101,7 @@ def _browser():
     root = GeoHubDataItemProvider().createDataItem("", None)
     assert root.name() == "GeoHub"
     names = [c.name() for c in ConnectionItem(root, Connection("a", DEAD, "x")).createChildren()]
-    assert names == ["Konten Saya", "Dibagikan ke saya", "Favorit", "Organisasi", "Publik"], names
+    assert names == ["Konten Saya", "Dibagikan ke saya", "Favorit", "Organisasi", "Publik", "Peta"], names
     (only,) = ConnectionItem(root, Connection("b", DEAD, "")).createChildren()
     assert "Belum masuk" in only.name()
 
@@ -275,6 +275,13 @@ def _publish_ui_and_processing():
     dialog = PublishVectorDialog(None, layer)
     assert dialog.title_edit.text() == "titik" and "Point" in dialog.info.text(), dialog.info.text()
     QgsProject.instance().removeMapLayer(layer.id())
+    from qgis.gui import QgsMapCanvas
+
+    from geohub_qgis.ui.publish_map_dialog import PublishMapDialog
+
+    canvas = QgsMapCanvas()
+    map_dialog = PublishMapDialog(canvas)
+    assert map_dialog.draft is not None and not map_dialog.ok_button.isEnabled()  # an empty project has nothing to save
     provider = GeoHubGuiProvider(None, lambda _existing: None)
     assert provider.acceptDrop(None, None) is False
 
@@ -306,6 +313,109 @@ def _publish_ui_and_processing():
             QgsProject.instance().removeMapLayer(layer.id())
     finally:
         registry.removeProvider(plugin_provider)
+
+
+@check("open a Map Studio map and save the project back as one")
+def _maps():
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from qgis.core import QgsCoordinateReferenceSystem
+    from qgis.gui import QgsMapCanvas
+
+    from geohub_qgis.maps.export import MapDraft, collect_project, publish_map
+    from geohub_qgis.maps.model import MapSpec
+    from geohub_qgis.maps.opener import FetchedMap, OpenedMap, build_map, fetch_map
+    from geohub_qgis.network import make_client
+    from geohub_qgis.settings import Connection
+
+    saved = {}
+    layers = [
+        {"id": "l1", "name": "Besar", "assetId": "D1", "itemType": "vector", "geometryType": "Polygon", "opacity": 0.5,
+         "style": {"fillColor": "#ff0000"}, "renderer": {"type": "unique", "field": "k", "classes": [{"value": "a", "label": "A", "color": "#00ff00"}]}},
+        {"id": "l2", "name": "Titik", "geometryType": "Point", "sourceType": "geojson", "visible": False,
+         "labels": {"enabled": True, "template": "{nama}", "size": 10},
+         "data": {"type": "FeatureCollection", "features": [
+             {"type": "Feature", "geometry": {"type": "Point", "coordinates": [107, -6]}, "properties": {"nama": "a", "k": "a"}}]},
+         "renderer": {"type": "unique", "field": "k", "classes": [{"value": "a", "label": "A", "color": "#0000ff"}]}},
+        {"id": "l3", "name": "Layanan", "ogc": {"serviceType": "XYZ", "url": "https://t.example/{z}/{x}/{y}.png"}},
+        {"id": "l4", "name": "Citra", "itemType": "raster", "url": "/api/rasters/r"},
+        {"id": "l5", "name": "Hilang", "assetId": "GONE", "itemType": "vector"},
+    ]
+    assets = {
+        "M1": {"id": "M1", "title": "Peta Uji", "type": "map",
+               "config": {"basemapId": "esri-satellite", "center": [107, -6], "zoom": 9, "layers": layers}},
+        "D1": {"id": "D1", "title": "Besar", "type": "dataset", "feature_count": 90000, "config": {"geometry_type": "Polygon"}},
+    }
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def _send(self, payload, code=200):
+            body = json.dumps(payload).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):  # noqa: N802
+            asset = assets.get(self.path.rsplit("/", 1)[-1])
+            if asset:
+                self._send(asset)
+            else:
+                self._send({"error": {"code": "not_found", "message": "no such asset"}}, 404)
+
+        def do_POST(self):  # noqa: N802
+            saved.update(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self._send({"id": "M2", "title": saved["title"]})
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    project = QgsProject.instance()
+    project.clear()
+    try:
+        base = f"http://127.0.0.1:{server.server_port}"
+        QgsSettings().setValue("geohub/connections/__maps__/base_url", base)
+        QgsSettings().setValue("geohub/connections/__maps__/authcfg", "")
+        connection = Connection("__maps__", base, "")
+        client = make_client(base, "")
+        canvas = QgsMapCanvas()
+        canvas.resize(800, 500)
+        canvas.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:4326"))  # QGIS's default project CRS
+        fetched = fetch_map(client, "M1")
+        assert fetched.spec.title == "Peta Uji" and list(fetched.assets) == ["D1"] and "l5" in fetched.problems, fetched
+        assert isinstance(fetched, FetchedMap) and isinstance(fetched.spec, MapSpec)
+        opened = build_map(fetched, connection, "M1", canvas)
+        assert isinstance(opened, OpenedMap)
+        group = project.layerTreeRoot().children()[0]
+        names = [node.name() for node in group.children()]
+        assert names == ["Besar", "Titik", "Layanan", "ESRI World Imagery"], names
+        assert opened.added == 4 and any("Citra" in n for n in opened.notes) and any("Hilang" in n for n in opened.notes), opened.notes
+        tiles, points = (project.mapLayersByName(n)[0] for n in ("Besar", "Titik"))
+        assert tiles.providerType() == "xyzvectortiles" and abs(tiles.opacity() - 0.5) < 1e-6
+        assert points.renderer().type() == "categorizedSymbol" and points.labelsEnabled()
+        assert not group.children()[1].itemVisibilityChecked() and group.children()[0].itemVisibilityChecked()
+        assert abs(canvas.extent().center().x() - 107) < 0.5, canvas.extent().toString()
+
+        # the same project saved back as a map: the hosted dataset is referenced, the points are embedded
+        project.addMapLayer(QgsVectorLayer("Point?crs=EPSG:4326&field=n:integer", "Raster?", "memory"))
+        draft = collect_project(connection, canvas)
+        assert isinstance(draft, MapDraft)
+        by_name = {layer.name: layer for layer in draft.layers}
+        assert by_name["Besar"].asset_id == "D1" and by_name["Titik"].data["features"], draft.layers
+        assert draft.basemap_id == "esri-satellite" and abs(draft.zoom - 9) < 0.3, (draft.basemap_id, draft.zoom)
+        result = publish_map(client, draft, {"title": "Salinan", "access": "org"})
+        assert result["asset"]["id"] == "M2" and saved["type"] == "map" and saved["access"] == "org", saved
+        entries = {e["name"]: e for e in saved["config"]["layers"]}
+        assert entries["Besar"]["tileUrl"] == "/api/tiles/D1/{z}/{x}/{y}.pbf" and "data" not in entries["Besar"]
+        assert entries["Titik"]["renderer"]["type"] == "unique" and entries["Titik"]["visible"] is False
+    finally:
+        QgsSettings().remove("geohub/connections/__maps__")
+        server.shutdown()
+        project.clear()
 
 
 @check("freeze watch starts and stops")

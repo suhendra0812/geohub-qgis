@@ -24,6 +24,7 @@ src/
     offline/            clone GeoPackage layout (pure) + clone.py (QGIS)
     publish/            publish a layer: schema.py (pure) + vector.py (QGIS)
     processing/         Processing provider: clone, push, pull
+    maps/               Map Studio maps: model.py (pure), opener.py and export.py (QGIS)
     ui/                 dialogs, the search dock, item actions and the UI side of each sync flow
 scripts/                make_zip.py, install_local.py, bump_version.py, qgis_smoke.py,
                         untested_audit.py (+ untested_baseline.txt), headless QGIS checks

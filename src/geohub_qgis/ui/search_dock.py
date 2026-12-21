@@ -17,7 +17,7 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
-from ..item_info import can_add_to_map, can_clone, summary_line, title_of
+from ..item_info import can_add_to_map, can_clone, is_map, summary_line, title_of
 from ..layer_source import prefer_tiles
 from ..network import make_client
 from ..settings import Connection, get_connection, load_connections
@@ -156,7 +156,9 @@ class SearchDock(QgsDockWidget):
         selected = self._selected()
         asset = selected[1] if selected else {}
         addable = bool(selected) and can_add_to_map(asset)
-        self.add_button.setEnabled(addable)
+        is_a_map = bool(selected) and is_map(asset)
+        self.add_button.setEnabled(addable or is_a_map)
+        self.add_button.setText("Buka peta" if is_a_map else "Tambahkan ke peta")
         self.alt_add_button.setEnabled(addable)
         self.alt_add_button.setText("Sebagai layer fitur" if prefer_tiles(asset) else "Sebagai tile")
         self.clone_button.setEnabled(bool(selected) and can_clone(asset))
@@ -181,7 +183,7 @@ class SearchDock(QgsDockWidget):
         selected = self._selected()
         if selected is None:
             return
-        if can_add_to_map(selected[1]):
+        if can_add_to_map(selected[1]) or is_map(selected[1]):
             self._with_selection(self.actions.add_to_map, by_asset=True)
         else:
             self._with_selection(self.actions.properties)

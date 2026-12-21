@@ -4,6 +4,21 @@ All notable changes to the GeoHub QGIS plugin are listed here. The format follow
 
 ## [Unreleased]
 
+### Added
+
+- Map Studio maps open in QGIS: a *Peta* node in the Browser and the search
+  dock (*Buka peta*) add the map's basemap, layers and styles as one layer
+  group and zoom to its saved view. Hosted datasets open as vector tiles or
+  feature layers, embedded GeoJSON as files next to the clones, XYZ/WMS/WMTS/WFS
+  services as services. Single, unique-value and graduated symbology, labels,
+  opacity and visibility carry over; filters, hosted rasters and live layers
+  are listed as not applied.
+- *Simpan proyek sebagai peta GeoHub…* saves the project as a new map:
+  GeoHub layers are referenced, other vector layers up to 5,000 features are
+  embedded, a recognised XYZ basemap (OpenStreetMap, ESRI, OpenTopoMap) is kept,
+  and the canvas view is stored. What could not be carried over is listed.
+- `GeoHubClient.create_asset` takes `asset_type`.
+
 ## [0.9.0] - 2026-12-21
 
 Needs GeoHub 0.6.0 or newer; tested against GeoHub 0.13.0.

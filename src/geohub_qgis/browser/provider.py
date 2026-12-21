@@ -11,7 +11,16 @@ from qgis.PyQt.QtWidgets import QAction, QMessageBox
 
 from ..layer_source import prefer_tiles
 from ..settings import Connection, remove_connection, sign_out
-from .items import ConnectionItem, DatasetLayerItem, GeoHubRootItem, MyContentItem, TableItem, add_dataset_to_map
+from .items import (
+    ConnectionItem,
+    DatasetLayerItem,
+    GeoHubRootItem,
+    MapItem,
+    MapListItem,
+    MyContentItem,
+    TableItem,
+    add_dataset_to_map,
+)
 
 
 class GeoHubDataItemProvider(QgsDataItemProvider):
@@ -58,6 +67,7 @@ class GeoHubGuiProvider(QgsDataItemGuiProvider):
         self.open_search: Callable[[], None] | None = None
         # (layer or None, connection) -> None: the *Publikasikan layer* dialog; layers dropped on *Konten Saya* go here.
         self.publish: Callable[[object, Connection], None] | None = None
+        self.publish_map: Callable[[Connection], None] | None = None
 
     def name(self):
         return "GeoHub"
@@ -70,6 +80,9 @@ class GeoHubGuiProvider(QgsDataItemGuiProvider):
         elif isinstance(item, MyContentItem):
             if self.publish is not None:
                 self._add(menu, "Publikasikan layer…", lambda: self.publish(None, item.connection))
+        elif isinstance(item, MapListItem):
+            if self.publish_map is not None:
+                self._add(menu, "Simpan proyek sebagai peta…", lambda: self.publish_map(item.connection))
         elif isinstance(item, ConnectionItem):
             if item.signed_in:
                 self._add(menu, "Muat ulang", item.refresh)
@@ -77,7 +90,7 @@ class GeoHubGuiProvider(QgsDataItemGuiProvider):
             else:
                 self._add(menu, "Masuk…", lambda: self.open_connect_dialog(item.connection))
             self._add(menu, "Hapus koneksi", lambda: self._remove_connection(item))
-        elif isinstance(item, (DatasetLayerItem, TableItem)):
+        elif isinstance(item, (DatasetLayerItem, TableItem, MapItem)):
             self._item_menu(item, menu)
 
     def acceptDrop(self, item, context):  # noqa: N802 - QGIS API
@@ -103,6 +116,10 @@ class GeoHubGuiProvider(QgsDataItemGuiProvider):
         if isinstance(item, DatasetLayerItem):
             self._add_to_map(item)
             return True
+        if isinstance(item, MapItem):
+            if self.actions is not None:
+                self.actions.open_map(item.connection, item.asset)
+            return True
         return isinstance(item, TableItem)
 
     # ------------------------------------------------------------ actions
@@ -116,6 +133,8 @@ class GeoHubGuiProvider(QgsDataItemGuiProvider):
     def _item_menu(self, item, menu) -> None:
         actions, connection, asset = self.actions, item.connection, item.asset
         entries = []
+        if isinstance(item, MapItem) and actions is not None:
+            entries.append(("Buka peta di QGIS", lambda: actions.open_map(connection, asset)))
         if isinstance(item, DatasetLayerItem):
             tiles = prefer_tiles(asset)
             entries.append(("Tambahkan ke peta", lambda: self._add_to_map(item)))
@@ -127,7 +146,11 @@ class GeoHubGuiProvider(QgsDataItemGuiProvider):
             )
         if actions is not None:
             entries += [
-                ("Clone untuk edit…", lambda: actions.clone(connection, asset)),
+                *(
+                    [("Clone untuk edit…", lambda: actions.clone(connection, asset))]
+                    if not isinstance(item, MapItem)
+                    else []
+                ),
                 ("Properti…", lambda: actions.properties(connection, asset["id"])),
                 ("Berbagi…", lambda: actions.sharing(connection, asset["id"])),
                 ("Buka di portal", lambda: actions.open_in_portal(connection, asset["id"])),
@@ -138,14 +161,14 @@ class GeoHubGuiProvider(QgsDataItemGuiProvider):
     def _add_to_map(self, item: DatasetLayerItem, tiles: bool | None = None) -> None:
         if add_dataset_to_map(item.connection, item.asset, tiles) is None:
             self.iface.messageBar().pushCritical(
-                "GeoHub", f"Layer \"{item.name()}\" tidak dapat dimuat dari {item.connection.base_url}/ogc."
+                "GeoHub", f'Layer "{item.name()}" tidak dapat dimuat dari {item.connection.base_url}/ogc.'
             )
 
     def _sign_out(self, item: ConnectionItem) -> None:
         answer = QMessageBox.question(
             self.iface.mainWindow(),
             "Keluar",
-            f"Keluar dari \"{item.connection.name}\"? API key-nya dihapus dari Auth Manager QGIS; "
+            f'Keluar dari "{item.connection.name}"? API key-nya dihapus dari Auth Manager QGIS; '
             "nama dan URL koneksi tetap disimpan. Layer GeoHub di proyek tidak bisa dimuat sampai Anda masuk lagi.\n\n"
             "API key itu sendiri tetap berlaku di portal; cabut di pengaturan akun GeoHub bila tidak dipakai lagi.",
         )
@@ -157,7 +180,7 @@ class GeoHubGuiProvider(QgsDataItemGuiProvider):
         answer = QMessageBox.question(
             self.iface.mainWindow(),
             "Hapus koneksi",
-            f"Hapus koneksi \"{item.connection.name}\" beserta API key-nya dari Auth Manager?",
+            f'Hapus koneksi "{item.connection.name}" beserta API key-nya dari Auth Manager?',
         )
         if answer == QMessageBox.StandardButton.Yes:
             remove_connection(item.connection.name)
