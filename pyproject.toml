@@ -7,7 +7,9 @@ name = "geohub-client"
 dynamic = ["version"]
 description = "Synchronous, dependency-free Python client for the GeoHub REST API. Built to be vendored into the GeoHub QGIS plugin."
 readme = "README.md"
-authors = [{ name = "PT Jababeka" }]
+authors = [{ name = "Suhendra" }]
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 # Stdlib only, on purpose: the client is vendored into the QGIS plugin zip,
 # and a stock QGIS install ships no pip-installed packages.

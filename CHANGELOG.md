@@ -4,8 +4,14 @@ All notable changes to the GeoHub QGIS plugin are listed here. The format follow
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-21
+
+Built and tested against GeoHub 0.13.0. The sync, OGC and API-key endpoints the
+plugin uses did not change between GeoHub 0.7.0 and 0.13.0.
+
 ### Added
 
+- MIT license, the same as GeoHub.
 - *Cari di GeoHub* dock: search portal content by keyword and type, then add a
   dataset to the map, clone it, open its properties or open it in the portal.
 - *Properti…* dialog: an item's details, with title, description, tags and
@@ -25,6 +31,15 @@ All notable changes to the GeoHub QGIS plugin are listed here. The format follow
 - `scripts/qgis_smoke.py` checks the plugin against a real QGIS install;
   `scripts/untested_audit.py` (run in CI) fails on a public class nothing
   exercises.
+
+### Changed
+
+- The version jumps from 0.7.0 to 0.13.0 to line up with GeoHub.
+- *Buka di portal* opens the item's page in the Catalogue
+  (`/catalogue/item/<id>`; GeoHub renamed Workspace to Catalogue in 0.12.0).
+- Item type names follow GeoHub: *Layanan eksternal* (external service),
+  *Layanan tile*, *Database* (was *Sumber data*), and the new *Raster* type.
+- The plugin author is Suhendra (was a company name).
 
 ## [0.7.0] - 2026-12-10
 
@@ -62,6 +77,7 @@ Built and tested against GeoHub 0.7.0.
 - *Clone untuk edit…* into a GeoPackage, *Kirim edit*, *Ambil terbaru*,
   *Konflik…* and *Clone ulang*.
 
-[Unreleased]: https://github.com/suhendra0812/geohub-qgis/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/suhendra0812/geohub-qgis/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/suhendra0812/geohub-qgis/compare/v0.7.0...v0.13.0
 [0.7.0]: https://github.com/suhendra0812/geohub-qgis/releases/tag/v0.7.0
 [0.1.0]: https://github.com/suhendra0812/geohub-qgis/commit/75b4867

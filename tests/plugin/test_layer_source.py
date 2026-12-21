@@ -50,4 +50,4 @@ def test_authcfg_is_replaced_or_added():
 
 
 def test_portal_item_url():
-    assert portal_item_url("https://h/", "a1") == "https://h/workspace?asset=a1"
+    assert portal_item_url("https://h/", "a1") == "https://h/catalogue/item/a1"

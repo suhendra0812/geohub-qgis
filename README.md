@@ -37,3 +37,7 @@ headless QGIS checks and distribution, and
 [docs/testing-playbook.md](docs/testing-playbook.md) for the manual tests.
 Changes are listed in [CHANGELOG.md](CHANGELOG.md); versions follow GeoHub's
 (see [docs/VERSIONING.md](docs/VERSIONING.md)).
+
+## License
+
+[MIT](LICENSE), the same as GeoHub.

@@ -22,6 +22,7 @@ TABLE = {**DATASET, "config": {"kind": "table"}}
 def test_labels():
     assert title_of({"id": "a1", "title": "  "}) == "a1"
     assert type_label(DATASET) == "Dataset" and type_label(TABLE) == "Tabel" and type_label({"type": "map"}) == "Peta"
+    assert type_label({"type": "raster"}) == "Raster" and type_label({"type": "datasource"}) == "Database"
     assert access_label({**DATASET, "shared": True}) == "Organisasi, dibagikan"
     assert summary_line({**DATASET, "owner": "Ani"}) == "Dataset · Ani · Organisasi"
 
