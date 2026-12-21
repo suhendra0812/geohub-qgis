@@ -4,6 +4,10 @@ All notable changes to the GeoHub QGIS plugin are listed here. The format follow
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-21
+
+Needs GeoHub 0.6.0 or newer; tested against GeoHub 0.13.0.
+
 ### Added
 
 - Large datasets (50,000 features or more) are added as vector tiles
@@ -95,7 +99,8 @@ Built and tested against GeoHub 0.7.0.
 - *Clone untuk edit…* into a GeoPackage, *Kirim edit*, *Ambil terbaru*,
   *Konflik…* and *Clone ulang*.
 
-[Unreleased]: https://github.com/suhendra0812/geohub-qgis/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/suhendra0812/geohub-qgis/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/suhendra0812/geohub-qgis/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/suhendra0812/geohub-qgis/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/suhendra0812/geohub-qgis/releases/tag/v0.7.0
 [0.1.0]: https://github.com/suhendra0812/geohub-qgis/commit/75b4867
