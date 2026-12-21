@@ -8,6 +8,10 @@ Edit GeoHub layers directly from QGIS and push changes back with conflict detect
 - See and edit an item's title, description, tags and favourite, and share it
   (private, organisation, public, or with teams), from the Browser, the search
   dock or the Layers panel context menu.
+- Big datasets open as vector tiles; any vector layer can be published to
+  GeoHub as a new dataset (menu, layer context menu, or drag onto *Konten Saya*).
+- Run clone, push and pull from the Processing toolbox (*GeoHub* group), also
+  in batch or in models.
 - Sign out of a connection and back in; GeoHub layers in the project switch to
   the new API key.
 - Clone a dataset into a local GeoPackage, edit it, then push the edits back

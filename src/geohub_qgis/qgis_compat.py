@@ -28,3 +28,9 @@ def store_auth_config(manager: QgsAuthManager, config: QgsAuthMethodConfig) -> s
         ok, stored = result[0], result[1]
         return stored.id() if ok and stored is not None else ""
     return config.id() if result else ""
+
+
+def field_type_id(field) -> int:
+    """The Qt type id of a ``QgsField`` as an int: ``QVariant.Type`` on Qt 5, ``QMetaType.Type`` on Qt 6."""
+    kind = field.type()
+    return int(getattr(kind, "value", kind))

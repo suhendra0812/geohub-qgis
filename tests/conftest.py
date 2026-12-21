@@ -19,6 +19,7 @@ PURE = [
     PLUGIN / "browser" / "buckets.py",
     PLUGIN / "item_info.py",
     PLUGIN / "layer_source.py",
+    PLUGIN / "publish" / "schema.py",
 ]
 QGIS_IMPORT = re.compile(r"^\s*(?:from|import)\s+(?:qgis|osgeo)\b", re.M)
 QT_DIRECT = re.compile(r"^\s*(?:from|import)\s+PyQt[56]\b", re.M)

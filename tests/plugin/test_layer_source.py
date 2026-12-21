@@ -51,3 +51,46 @@ def test_authcfg_is_replaced_or_added():
 
 def test_portal_item_url():
     assert portal_item_url("https://h/", "a1") == "https://h/catalogue/item/a1"
+
+
+# ---------------------------------------------------------------- vector tiles
+
+from geohub_qgis.layer_source import (  # noqa: E402
+    LARGE_FEATURE_COUNT,
+    is_tile_source,
+    parse_tile_source,
+    prefer_tiles,
+    vector_tile_uri,
+)
+
+
+def test_tile_uri_keeps_the_xyz_placeholders_and_auth():
+    uri = vector_tile_uri("https://geohub.example/", "a1", "cfg1")
+    assert uri == "type=xyz&url=https://geohub.example/api/tiles/a1/{z}/{x}/{y}.pbf&zmin=0&zmax=14&authcfg=cfg1"
+    assert "authcfg" not in vector_tile_uri("https://h", "a1", "")
+    assert is_tile_source(uri) and not is_tile_source(ogc_layer_uri("https://h", "a1", "c"))
+
+
+def test_tile_layers_match_their_connection_and_dataset():
+    uri = vector_tile_uri("https://geohub.example", "a1", "cfg1")
+    assert match_layer(uri, CONNECTIONS) == LayerTarget("kantor", "a1", "cfg1")
+    # QGIS may percent-encode the placeholders when it saves the project
+    saved = uri.replace("{", "%7B").replace("}", "%7D")
+    assert parse_tile_source(saved)["url"].endswith("/{z}/{x}/{y}.pbf")
+    assert match_layer(saved, CONNECTIONS) == LayerTarget("kantor", "a1", "cfg1")
+    assert match_layer(vector_tile_uri("https://other.example", "a1", "c"), CONNECTIONS) is None
+    assert match_layer("type=xyz&url=https://geohub.example/tiles/{z}/{x}/{y}.pbf", CONNECTIONS) is None
+
+
+def test_tile_authcfg_is_replaced_without_touching_the_other_parameters():
+    uri = vector_tile_uri("https://h", "a1", "old")
+    assert with_authcfg(uri, "new") == vector_tile_uri("https://h", "a1", "new")
+    assert with_authcfg(vector_tile_uri("https://h", "a1", ""), "new") == vector_tile_uri("https://h", "a1", "new")
+    mid = uri.replace("&authcfg=old", "&authcfg=old&zmax=14")
+    assert with_authcfg(mid, "new").endswith("&authcfg=new&zmax=14")
+
+
+def test_large_datasets_prefer_tiles():
+    assert prefer_tiles({"feature_count": LARGE_FEATURE_COUNT})
+    assert not prefer_tiles({"feature_count": LARGE_FEATURE_COUNT - 1})
+    assert not prefer_tiles({"feature_count": None}) and not prefer_tiles({})

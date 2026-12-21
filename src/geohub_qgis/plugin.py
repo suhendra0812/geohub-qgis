@@ -14,12 +14,15 @@ from . import freeze_watch, log
 from .browser.provider import GeoHubDataItemProvider, GeoHubGuiProvider
 from .edit.sync import project_clone_paths
 from .layer_auth import layer_target, rekey_project_layers
+from .layer_source import TILE_PROVIDER
 from .offline.clone import layer_clone_path, open_clone
+from .processing.provider import GeoHubProcessingProvider
 from .settings import Connection, get_connection, load_connections
 from .ui.clone_dialog import start_clone, start_reclone
 from .ui.conflict_dialog import show_conflicts
 from .ui.connection_dialog import ConnectDialog
 from .ui.item_actions import ItemActions
+from .ui.publish_vector_dialog import start_publish
 from .ui.pull_action import start_pull
 from .ui.push_edits_dialog import start_push
 from .ui.search_dock import SearchDock
@@ -46,10 +49,13 @@ class GeoHubPlugin:
         self.reclone_action: QAction | None = None
         self.about_action: QAction | None = None
         self.search_action: QAction | None = None
+        self.other_form_action: QAction | None = None
+        self.publish_action: QAction | None = None
         self.properties_action: QAction | None = None
         self.sharing_action: QAction | None = None
         self.portal_action: QAction | None = None
         self.clone_layer_action: QAction | None = None
+        self.processing_provider: GeoHubProcessingProvider | None = None
         self.item_provider: GeoHubDataItemProvider | None = None
         self.browser_gui_provider: GeoHubGuiProvider | None = None
         self.actions: ItemActions | None = None
@@ -73,6 +79,10 @@ class GeoHubPlugin:
         self.portal_action.triggered.connect(lambda: self._on_item(self.actions.open_in_portal))
         self.clone_layer_action = QAction("Clone untuk edit…", main)
         self.clone_layer_action.triggered.connect(self._clone_active_layer)
+        self.publish_action = QAction("Publikasikan layer ke GeoHub…", main)
+        self.publish_action.triggered.connect(lambda: self.publish_layer(self.iface.activeLayer()))
+        self.other_form_action = QAction("Tambahkan sebagai vector tile", main)
+        self.other_form_action.triggered.connect(self._add_other_form)
         self.push_action = QAction("Kirim edit", main)
         self.push_action.triggered.connect(lambda: self._on_clone(start_push))
         self.pull_action = QAction("Ambil terbaru", main)
@@ -86,6 +96,7 @@ class GeoHubPlugin:
 
         self.menu.addAction(self.connect_action)
         self.menu.addAction(self.search_action)
+        self.menu.addAction(self.publish_action)
         self.menu.addSeparator()
         for action in self.item_actions():
             self.menu.addAction(action)
@@ -99,6 +110,8 @@ class GeoHubPlugin:
         # Layer context menu: only on GeoHub layers (registered per layer).
         for action in self.layer_menu_actions():
             self.iface.addCustomActionForLayerType(action, CONTEXT_MENU, Qgis.LayerType.Vector, False)
+        # Any vector layer can be published.
+        self.iface.addCustomActionForLayerType(self.publish_action, CONTEXT_MENU, Qgis.LayerType.Vector, True)
         project = QgsProject.instance()
         project.layersAdded.connect(self._register_layers)
         project.layersRemoved.connect(self._update_actions)
@@ -108,11 +121,14 @@ class GeoHubPlugin:
         QgsApplication.taskManager().allTasksFinished.connect(self._update_actions)
         self._register_layers(list(project.mapLayers().values()))
 
+        self.processing_provider = GeoHubProcessingProvider()
+        QgsApplication.processingRegistry().addProvider(self.processing_provider)
         self.item_provider = GeoHubDataItemProvider()
         QgsApplication.dataItemProviderRegistry().addProvider(self.item_provider)
         self.browser_gui_provider = GeoHubGuiProvider(self.iface, self.show_connect_dialog)
         self.browser_gui_provider.actions = self.actions
         self.browser_gui_provider.open_search = self.show_search
+        self.browser_gui_provider.publish = lambda layer, connection: self.publish_layer(layer, connection)
         QgsGui.dataItemGuiProviderRegistry().addProvider(self.browser_gui_provider)
 
     def sync_actions(self) -> list[QAction]:
@@ -122,8 +138,8 @@ class GeoHubPlugin:
         return [a for a in (self.properties_action, self.sharing_action, self.portal_action) if a]
 
     def layer_menu_actions(self) -> list[QAction]:
-        clone = [self.clone_layer_action] if self.clone_layer_action else []
-        return self.item_actions() + clone + self.sync_actions()
+        extra = [a for a in (self.other_form_action, self.clone_layer_action) if a]
+        return self.item_actions() + extra + self.sync_actions()
 
     def unload(self):
         project = QgsProject.instance()
@@ -138,12 +154,16 @@ class GeoHubPlugin:
                 signal.disconnect(slot)
             except (TypeError, RuntimeError):
                 pass
-        for action in self.layer_menu_actions():
-            self.iface.removeCustomActionForLayerType(action)
+        for action in [*self.layer_menu_actions(), self.publish_action]:
+            if action is not None:
+                self.iface.removeCustomActionForLayerType(action)
         if self.search_dock is not None:
             self.iface.removeDockWidget(self.search_dock)
             self.search_dock.deleteLater()
             self.search_dock = None
+        if self.processing_provider is not None:
+            QgsApplication.processingRegistry().removeProvider(self.processing_provider)
+            self.processing_provider = None
         if self.browser_gui_provider is not None:
             QgsGui.dataItemGuiProviderRegistry().removeProvider(self.browser_gui_provider)
             self.browser_gui_provider = None
@@ -157,6 +177,7 @@ class GeoHubPlugin:
         self.connect_action = self.push_action = self.pull_action = None
         self.conflicts_action = self.reclone_action = self.about_action = None
         self.search_action = self.properties_action = self.sharing_action = None
+        self.other_form_action = self.publish_action = None
         self.portal_action = self.clone_layer_action = None
         self.actions = None
         freeze_watch.stop()
@@ -169,7 +190,7 @@ class GeoHubPlugin:
             if layer_clone_path(layer):
                 actions = self.item_actions() + self.sync_actions()
             elif layer_target(layer) is not None:
-                actions = self.item_actions() + ([self.clone_layer_action] if self.clone_layer_action else [])
+                actions = self.item_actions() + [a for a in (self.other_form_action, self.clone_layer_action) if a]
             else:
                 continue
             for action in actions:
@@ -217,8 +238,13 @@ class GeoHubPlugin:
         item = self.current_item()
         for action in self.item_actions():
             action.setEnabled(item is not None and bool(item[0].authcfg))
+        target = layer_target(self.iface.activeLayer())
         if self.clone_layer_action is not None:
-            self.clone_layer_action.setEnabled(layer_target(self.iface.activeLayer()) is not None)
+            self.clone_layer_action.setEnabled(target is not None)
+        if self.other_form_action is not None:
+            self.other_form_action.setEnabled(target is not None)
+            tiles = target is not None and self.iface.activeLayer().providerType() == TILE_PROVIDER
+            self.other_form_action.setText("Tambahkan sebagai layer fitur" if tiles else "Tambahkan sebagai vector tile")
 
     def _on_clone(self, handler) -> None:
         path = self.current_clone()
@@ -252,6 +278,18 @@ class GeoHubPlugin:
             return
         handler(connection, asset_id)
 
+    def _add_other_form(self) -> None:
+        """Add the active GeoHub layer's dataset again as vector tiles (from a feature layer) or features."""
+        layer = self.iface.activeLayer()
+        found = layer_target(layer)
+        if found is None or self.actions is None:
+            self.iface.messageBar().pushWarning("GeoHub", NO_ITEM)
+            return
+        connection, target = found
+        self.actions.add_to_map(
+            connection, {"id": target.asset_id, "title": layer.name()}, tiles=layer.providerType() != TILE_PROVIDER
+        )
+
     def _clone_active_layer(self) -> None:
         found = layer_target(self.iface.activeLayer())
         if found is None:
@@ -274,6 +312,12 @@ class GeoHubPlugin:
     def _refresh_browser(self) -> None:
         if self.item_provider is not None:
             self.item_provider.refresh()
+
+    def publish_layer(self, layer=None, connection: Connection | None = None) -> None:
+        """Open *Publikasikan layer ke GeoHub…* for ``layer`` (any vector layer, else the dialog's choice)."""
+        if layer is not None and layer.type() != Qgis.LayerType.Vector:
+            layer = None
+        start_publish(self.iface, layer, connection, on_done=self._refresh_browser)
 
     def show_search(self) -> None:
         if self.actions is None:

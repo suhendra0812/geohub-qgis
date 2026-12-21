@@ -102,6 +102,15 @@ def test_search_without_text_lists_everything():
     assert transport.calls[0][1] == "https://h/api/assets?limit=1"
 
 
+def test_create_asset_posts_a_dataset_and_skips_none_fields():
+    transport = StubTransport(ok({"id": "new", "title": "Jalan"}))
+    created = GeoHubClient("https://h", transport).create_asset("Jalan", {"kind": "vector"}, access="org", folder=None)
+    assert created["id"] == "new"
+    method, url, body = transport.calls[0]
+    assert (method, url) == ("POST", "https://h/api/assets")
+    assert json.loads(body) == {"type": "dataset", "title": "Jalan", "config": {"kind": "vector"}, "access": "org"}
+
+
 def test_update_asset_puts_only_the_given_fields():
     transport = StubTransport(ok({"id": "a1", "title": "Baru"}))
     assert GeoHubClient("https://h", transport).update_asset("a1", title="Baru", tags=["x"])["title"] == "Baru"

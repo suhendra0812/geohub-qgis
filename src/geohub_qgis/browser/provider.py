@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from qgis.core import Qgis, QgsDataItemProvider
+from qgis.core import Qgis, QgsDataItemProvider, QgsMimeDataUtils, QgsProject, QgsVectorLayer
 from qgis.gui import QgsDataItemGuiProvider
 from qgis.PyQt import sip
 from qgis.PyQt.QtWidgets import QAction, QMessageBox
 
+from ..layer_source import prefer_tiles
 from ..settings import Connection, remove_connection, sign_out
-from .items import ConnectionItem, DatasetLayerItem, GeoHubRootItem, TableItem, add_dataset_to_map
+from .items import ConnectionItem, DatasetLayerItem, GeoHubRootItem, MyContentItem, TableItem, add_dataset_to_map
 
 
 class GeoHubDataItemProvider(QgsDataItemProvider):
@@ -55,6 +56,8 @@ class GeoHubGuiProvider(QgsDataItemGuiProvider):
         self.open_connect_dialog = open_connect_dialog
         self.actions = None
         self.open_search: Callable[[], None] | None = None
+        # (layer or None, connection) -> None: the *Publikasikan layer* dialog; layers dropped on *Konten Saya* go here.
+        self.publish: Callable[[object, Connection], None] | None = None
 
     def name(self):
         return "GeoHub"
@@ -64,6 +67,9 @@ class GeoHubGuiProvider(QgsDataItemGuiProvider):
             self._add(menu, "Hubungkan…", lambda: self.open_connect_dialog(None))
             if self.open_search is not None:
                 self._add(menu, "Cari di GeoHub…", self.open_search)
+        elif isinstance(item, MyContentItem):
+            if self.publish is not None:
+                self._add(menu, "Publikasikan layer…", lambda: self.publish(None, item.connection))
         elif isinstance(item, ConnectionItem):
             if item.signed_in:
                 self._add(menu, "Muat ulang", item.refresh)
@@ -73,6 +79,25 @@ class GeoHubGuiProvider(QgsDataItemGuiProvider):
             self._add(menu, "Hapus koneksi", lambda: self._remove_connection(item))
         elif isinstance(item, (DatasetLayerItem, TableItem)):
             self._item_menu(item, menu)
+
+    def acceptDrop(self, item, context):  # noqa: N802 - QGIS API
+        return isinstance(item, MyContentItem) and self.publish is not None
+
+    def handleDrop(self, item, context, data, action):  # noqa: N802 - QGIS API
+        """Layers dragged onto *Konten Saya* open the publish dialog, one per vector layer."""
+        if not self.acceptDrop(item, context):
+            return False
+        handled = False
+        for uri in QgsMimeDataUtils.decodeUriList(data):
+            if uri.layerType != "vector":
+                continue
+            layer = QgsProject.instance().mapLayer(uri.layerId) if uri.layerId else None
+            if layer is None:
+                layer = QgsVectorLayer(uri.uri, uri.name, uri.providerKey)
+            if layer.isValid():
+                self.publish(layer, item.connection)
+                handled = True
+        return handled
 
     def handleDoubleClick(self, item, context):  # noqa: N802 - QGIS API
         if isinstance(item, DatasetLayerItem):
@@ -92,7 +117,14 @@ class GeoHubGuiProvider(QgsDataItemGuiProvider):
         actions, connection, asset = self.actions, item.connection, item.asset
         entries = []
         if isinstance(item, DatasetLayerItem):
+            tiles = prefer_tiles(asset)
             entries.append(("Tambahkan ke peta", lambda: self._add_to_map(item)))
+            entries.append(
+                (
+                    "Tambahkan sebagai layer fitur (semua fitur)" if tiles else "Tambahkan sebagai vector tile",
+                    lambda: self._add_to_map(item, tiles=not tiles),
+                )
+            )
         if actions is not None:
             entries += [
                 ("Clone untuk edit…", lambda: actions.clone(connection, asset)),
@@ -103,8 +135,8 @@ class GeoHubGuiProvider(QgsDataItemGuiProvider):
         for text, slot in entries:
             self._add(menu, text, slot)
 
-    def _add_to_map(self, item: DatasetLayerItem) -> None:
-        if add_dataset_to_map(item.connection, item.asset) is None:
+    def _add_to_map(self, item: DatasetLayerItem, tiles: bool | None = None) -> None:
+        if add_dataset_to_map(item.connection, item.asset, tiles) is None:
             self.iface.messageBar().pushCritical(
                 "GeoHub", f"Layer \"{item.name()}\" tidak dapat dimuat dari {item.connection.base_url}/ogc."
             )

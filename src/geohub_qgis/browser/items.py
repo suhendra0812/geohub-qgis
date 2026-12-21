@@ -15,28 +15,51 @@ from qgis.core import (
     QgsLayerItem,
     QgsProject,
     QgsVectorLayer,
+    QgsVectorTileBasicRenderer,
+    QgsVectorTileLayer,
 )
+from qgis.PyQt.QtGui import QColor
 
 from geohub_client import ApiError, GeoHubClient
 
-from ..layer_source import ogc_layer_uri
+from ..item_info import is_table
+from ..layer_source import OGC_PROVIDER, ogc_layer_uri, prefer_tiles, vector_tile_uri
 from ..network import make_client
 from ..settings import Connection, load_connections
 from .buckets import ACCESS_BUCKETS, SERVER_BUCKETS, others_with_access, sort_by_title
 
 ROOT_PATH = "geohub:"
-OGC_PROVIDER = "OAPIF"
 SIGNED_OUT = "Belum masuk. Klik kanan koneksi > Masuk…"
 
 
-def is_table(asset: dict) -> bool:
-    return (asset.get("config") or {}).get("kind") == "table"
+def tile_renderer() -> QgsVectorTileBasicRenderer:
+    """A plain style for every geometry type: GeoHub's tiles carry one layer, ``features``."""
+    renderer = QgsVectorTileBasicRenderer()
+    renderer.setStyles(
+        QgsVectorTileBasicRenderer.simpleStyle(
+            QColor(77, 140, 190, 110), QColor(30, 80, 130), 0.4, QColor(30, 80, 130), 0.6,
+            QColor(214, 96, 77), QColor(255, 255, 255), 2.0,
+        )
+    )  # fmt: skip
+    return renderer
 
 
-def add_dataset_to_map(connection: Connection, asset: dict) -> QgsVectorLayer | None:
-    """Add ``asset`` as a read-only OAPIF layer; return it, or None when it could not be loaded."""
-    uri = ogc_layer_uri(connection.base_url, asset["id"], connection.authcfg)
-    layer = QgsVectorLayer(uri, asset.get("title") or asset["id"], OGC_PROVIDER)
+def add_dataset_to_map(connection: Connection, asset: dict, tiles: bool | None = None):
+    """Add ``asset`` to the project; return the layer, or None when it could not be loaded.
+
+    ``tiles`` None picks by size: large datasets open as vector tiles (fast,
+    display only), the rest as read-only OAPIF feature layers (attribute table
+    and selection work). ``True``/``False`` force one form.
+    """
+    name = asset.get("title") or asset["id"]
+    if tiles is None:
+        tiles = prefer_tiles(asset)
+    if tiles:
+        layer = QgsVectorTileLayer(vector_tile_uri(connection.base_url, asset["id"], connection.authcfg), name)
+        if layer.isValid():
+            layer.setRenderer(tile_renderer())
+    else:
+        layer = QgsVectorLayer(ogc_layer_uri(connection.base_url, asset["id"], connection.authcfg), name, OGC_PROVIDER)
     if not layer.isValid():
         return None
     QgsProject.instance().addMapLayer(layer)

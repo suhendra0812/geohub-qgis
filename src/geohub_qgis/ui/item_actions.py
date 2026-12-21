@@ -6,6 +6,7 @@ from collections.abc import Callable
 
 from ..browser.items import add_dataset_to_map
 from ..item_info import title_of
+from ..layer_source import prefer_tiles
 from ..settings import Connection
 from .common import open_in_portal
 
@@ -28,10 +29,12 @@ class ItemActions:
         self._clone = clone
         self.refresh_browser = refresh_browser
 
-    def add_to_map(self, connection: Connection, asset: dict) -> None:
-        if add_dataset_to_map(connection, asset) is None:
+    def add_to_map(self, connection: Connection, asset: dict, tiles: bool | None = None) -> None:
+        """Add a dataset; ``tiles`` None picks vector tiles for large datasets, else feature layers."""
+        if add_dataset_to_map(connection, asset, tiles) is None:
+            where = "/api/tiles" if tiles or (tiles is None and prefer_tiles(asset)) else "/ogc"
             self.iface.messageBar().pushCritical(
-                "GeoHub", f'Layer "{title_of(asset)}" tidak dapat dimuat dari {connection.base_url}/ogc.'
+                "GeoHub", f'Layer "{title_of(asset)}" tidak dapat dimuat dari {connection.base_url}{where}.'
             )
 
     def clone(self, connection: Connection, asset: dict) -> None:
