@@ -155,6 +155,159 @@ def _rekey():
         QgsProject.instance().removeMapLayer(layer.id())
 
 
+@check("vector tile layer: created, recognised and re-keyed")
+def _tiles():
+    from geohub_qgis.browser.items import add_dataset_to_map
+    from geohub_qgis.layer_auth import layer_target, rekey_project_layers
+    from geohub_qgis.layer_source import parse_tile_source
+    from geohub_qgis.settings import Connection
+
+    connection = Connection("__smoke__", DEAD, "gone002")
+    layer = add_dataset_to_map(connection, {"id": "t1", "title": "Besar", "feature_count": 80_000})
+    try:
+        assert layer is not None and layer.providerType() == "xyzvectortiles", layer
+        assert len(layer.renderer().styles()) == 3
+        found = layer_target(layer)
+        assert found is not None and found[1].asset_id == "t1", found
+        assert rekey_project_layers(Connection("__smoke__", DEAD, "smoke01")) == 1
+        assert parse_tile_source(layer.source())["authcfg"] == "smoke01", layer.source()
+        # the feature form needs a live portal, so against a dead one it reports failure instead of adding a layer
+        assert add_dataset_to_map(connection, {"id": "t1", "title": "Kecil", "feature_count": 10}, tiles=False) is None
+    finally:
+        if layer is not None:
+            QgsProject.instance().removeMapLayer(layer.id())
+
+
+@check("publish a layer to a fake portal")
+def _publish():
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from qgis.core import QgsFeature, QgsFeedback, QgsGeometry
+    from qgis.PyQt.QtCore import QDate
+
+    from geohub_qgis.network import make_client
+    from geohub_qgis.publish.vector import (
+        Column,
+        PublishCanceled,
+        PublishResult,
+        PublishSource,
+        prepare_source,
+        publish_vector,
+    )
+
+    seen = {"created": None, "ops": []}
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def _send(self, payload):
+            body = json.dumps(payload).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):  # noqa: N802
+            data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if self.path == "/api/assets":
+                seen["created"] = data
+                self._send({"id": "A1", "title": data["title"]})
+            elif self.path == "/api/assets/A1/sync":
+                seen["ops"] += data["ops"]
+                self._send({"results": [{"id": op["id"], "status": "ok", "version": 1} for op in data["ops"]]})
+            else:
+                self.send_error(404)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        layer = QgsVectorLayer(
+            "MultiPolygonZ?crs=EPSG:3857&field=Nama Jalan:string&field=luas:double&field=tgl:date&field=n:integer&field=b:bool",
+            "kota",
+            "memory",
+        )
+        for i, wkt in enumerate(
+            ("MultiPolygonZ(((0 0 5,0 1000 5,1000 1000 5,0 0 5)))", "MultiPolygonZ(((0 0 1,0 500 1,500 500 1,0 0 1)))")
+        ):
+            feature = QgsFeature(layer.fields())
+            feature.setGeometry(QgsGeometry.fromWkt(wkt))
+            feature.setAttributes([f"jalan {i}", float("nan") if i else 1.5, QDate(2026, 12, 21), i, bool(i)])
+            layer.dataProvider().addFeatures([feature])
+        layer.select(next(layer.getFeatures()).id())
+        source = prepare_source(layer, selected_only=True)
+        assert (source.geometry_type, source.feature_count) == ("MultiPolygon", 1)
+        assert isinstance(source, PublishSource) and isinstance(source.columns[0], Column)
+        client = make_client(f"http://127.0.0.1:{server.server_port}", "")
+        result = publish_vector(client, source, {"title": "Kota", "access": "org"}, QgsFeedback())
+        assert isinstance(result, PublishResult) and not issubclass(PublishCanceled, KeyboardInterrupt)
+        assert (result.sent, result.rejected, result.skipped_geometry) == (1, [], 0), result
+        config = seen["created"]["config"]
+        assert config["geometry_type"] == "MultiPolygon" and seen["created"]["access"] == "org"
+        assert [f["name"] for f in config["schema"]] == ["Nama_Jalan", "luas", "tgl", "n", "b"], config
+        (op,) = seen["ops"]
+        assert op["op"] == "upsert" and "base_version" not in op
+        assert op["properties"] == {"Nama_Jalan": "jalan 0", "luas": 1.5, "tgl": "2026-12-21", "n": 0, "b": False}, op
+        x, y = op["geometry"]["coordinates"][0][0][1]
+        assert 0 < y < 0.01 and len(op["geometry"]["coordinates"][0][0][0]) == 2, op["geometry"]  # lon/lat, no Z
+    finally:
+        server.shutdown()
+
+
+@check("publish dialog, drop handler and processing provider")
+def _publish_ui_and_processing():
+    from qgis.core import QgsProcessingContext, QgsProcessingException, QgsProcessingFeedback
+
+    from geohub_qgis.browser.provider import GeoHubGuiProvider
+    from geohub_qgis.processing.provider import (
+        CloneDatasetAlgorithm,
+        GeoHubProcessingProvider,
+        PullLatestAlgorithm,
+        PushEditsAlgorithm,
+    )
+    from geohub_qgis.ui.publish_vector_dialog import PublishVectorDialog
+
+    layer = QgsVectorLayer("Point?crs=EPSG:4326&field=a:integer", "titik", "memory")
+    QgsProject.instance().addMapLayer(layer)  # the dialog's layer combo only lists project layers
+    dialog = PublishVectorDialog(None, layer)
+    assert dialog.title_edit.text() == "titik" and "Point" in dialog.info.text(), dialog.info.text()
+    QgsProject.instance().removeMapLayer(layer.id())
+    provider = GeoHubGuiProvider(None, lambda _existing: None)
+    assert provider.acceptDrop(None, None) is False
+
+    layer = QgsVectorLayer("Point?crs=EPSG:4326&field=a:integer", "titik", "memory")
+    registry = QgsApplication.processingRegistry()
+    plugin_provider = GeoHubProcessingProvider()
+    assert registry.addProvider(plugin_provider)
+    try:
+        ids = sorted(a.name() for a in plugin_provider.algorithms())
+        assert ids == ["clone_dataset", "pull_latest", "push_edits"], ids
+        kinds = {type(a) for a in plugin_provider.algorithms()}
+        assert kinds == {CloneDatasetAlgorithm, PullLatestAlgorithm, PushEditsAlgorithm}, kinds
+        for alg_id in ids:
+            assert registry.algorithmById(f"geohub:{alg_id}") is not None
+        push = registry.algorithmById("geohub:push_edits")
+        context = QgsProcessingContext()
+        context.setProject(QgsProject.instance())
+        QgsProject.instance().addMapLayer(layer)
+        try:
+            instance = push.create()
+            try:
+                instance.initAlgorithm()
+                instance.prepareAlgorithm({"CLONE": layer.id()}, context, QgsProcessingFeedback())
+            except QgsProcessingException as exc:
+                assert "layer clone" in str(exc), exc
+            else:
+                raise AssertionError("a layer that is not a clone must be refused")
+        finally:
+            QgsProject.instance().removeMapLayer(layer.id())
+    finally:
+        registry.removeProvider(plugin_provider)
+
+
 @check("freeze watch starts and stops")
 def _freeze_watch():
     from geohub_qgis import freeze_watch

@@ -22,6 +22,8 @@ src/
     browser/            Browser panel items and providers; buckets.py (pure)
     edit/               change detection, push, pull, conflicts (pure) + sync.py (QGIS)
     offline/            clone GeoPackage layout (pure) + clone.py (QGIS)
+    publish/            publish a layer: schema.py (pure) + vector.py (QGIS)
+    processing/         Processing provider: clone, push, pull
     ui/                 dialogs, the search dock, item actions and the UI side of each sync flow
 scripts/                make_zip.py, install_local.py, bump_version.py, qgis_smoke.py,
                         untested_audit.py (+ untested_baseline.txt), headless QGIS checks

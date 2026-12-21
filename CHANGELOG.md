@@ -4,6 +4,23 @@ All notable changes to the GeoHub QGIS plugin are listed here. The format follow
 
 ## [Unreleased]
 
+### Added
+
+- Large datasets (50,000 features or more) are added as vector tiles
+  (`/api/tiles`): fast at any size, display only. Smaller ones are still
+  read-only feature layers. *Tambahkan sebagai vector tile* / *layer fitur*
+  adds the other form from the Browser, the search dock and the Layers panel.
+- *Publikasikan layer ke GeoHub…*: upload any vector layer as a new dataset
+  (reprojected to EPSG:4326, Z/M dropped, columns mapped, optional selected
+  features only) in the background, from the GeoHub menu, a layer's context
+  menu, or by dragging layers onto *Konten Saya*.
+- Processing toolbox provider *GeoHub* with *Clone dataset*, *Kirim edit* and
+  *Ambil data terbaru*; usable in batch runs and the model designer.
+
+### Changed
+
+- Tables are recognised by `geometry_type: none` as well as `kind: table`.
+
 ## [0.8.0] - 2026-12-21
 
 Needs GeoHub 0.6.0 or newer; tested against GeoHub 0.13.0. The sync, OGC and

@@ -18,6 +18,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..item_info import can_add_to_map, can_clone, summary_line, title_of
+from ..layer_source import prefer_tiles
 from ..network import make_client
 from ..settings import Connection, get_connection, load_connections
 from .common import error_text, run_in_background
@@ -49,6 +50,7 @@ class SearchDock(QgsDockWidget):
         self.results.setWordWrap(True)
 
         self.add_button = QPushButton("Tambahkan ke peta")
+        self.alt_add_button = QPushButton("Sebagai tile")
         self.clone_button = QPushButton("Clone…")
         self.properties_button = QPushButton("Properti…")
         self.portal_button = QPushButton("Buka di portal")
@@ -60,7 +62,7 @@ class SearchDock(QgsDockWidget):
         filters.addWidget(self.connection_combo, 1)
         filters.addWidget(self.type_combo)
         actions_row = QHBoxLayout()
-        for button in (self.add_button, self.clone_button, self.properties_button, self.portal_button):
+        for button in (self.add_button, self.alt_add_button, self.clone_button, self.properties_button, self.portal_button):
             actions_row.addWidget(button)
 
         body = QWidget()
@@ -77,6 +79,7 @@ class SearchDock(QgsDockWidget):
         self.results.currentItemChanged.connect(lambda *_: self._update_buttons())
         self.results.itemDoubleClicked.connect(lambda _item: self._default_action())
         self.add_button.clicked.connect(lambda: self._with_selection(self.actions.add_to_map, by_asset=True))
+        self.alt_add_button.clicked.connect(self._add_other_form)
         self.clone_button.clicked.connect(lambda: self._with_selection(self.actions.clone, by_asset=True))
         self.properties_button.clicked.connect(lambda: self._with_selection(self.actions.properties))
         self.portal_button.clicked.connect(lambda: self._with_selection(self.actions.open_in_portal))
@@ -152,7 +155,10 @@ class SearchDock(QgsDockWidget):
     def _update_buttons(self) -> None:
         selected = self._selected()
         asset = selected[1] if selected else {}
-        self.add_button.setEnabled(bool(selected) and can_add_to_map(asset))
+        addable = bool(selected) and can_add_to_map(asset)
+        self.add_button.setEnabled(addable)
+        self.alt_add_button.setEnabled(addable)
+        self.alt_add_button.setText("Sebagai layer fitur" if prefer_tiles(asset) else "Sebagai tile")
         self.clone_button.setEnabled(bool(selected) and can_clone(asset))
         self.properties_button.setEnabled(bool(selected))
         self.portal_button.setEnabled(bool(selected))
@@ -163,6 +169,13 @@ class SearchDock(QgsDockWidget):
             return
         connection, asset = selected
         action(connection, asset if by_asset else asset["id"])
+
+    def _add_other_form(self) -> None:
+        """Add the dataset in the form the default did not pick (feature layer vs vector tiles)."""
+        selected = self._selected()
+        if selected is not None:
+            connection, asset = selected
+            self.actions.add_to_map(connection, asset, tiles=not prefer_tiles(asset))
 
     def _default_action(self) -> None:
         selected = self._selected()

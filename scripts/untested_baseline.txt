@@ -6,7 +6,6 @@ src/geohub_qgis/browser/items.py::DatasetLayerItem
 src/geohub_qgis/browser/items.py::GeoHubRootItem
 src/geohub_qgis/browser/items.py::MyContentItem
 src/geohub_qgis/browser/items.py::TableItem
-src/geohub_qgis/browser/provider.py::GeoHubGuiProvider
 src/geohub_qgis/edit/pull.py::PullPlan
 src/geohub_qgis/edit/push.py::PushOutcome
 src/geohub_qgis/edit/sync.py::ConflictItem

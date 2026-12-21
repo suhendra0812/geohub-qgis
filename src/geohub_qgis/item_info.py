@@ -29,7 +29,7 @@ def title_of(asset: Asset) -> str:
 
 def type_label(asset: Asset) -> str:
     kind = asset.get("type", "")
-    if kind == "dataset" and (asset.get("config") or {}).get("kind") == "table":
+    if kind == "dataset" and is_table(asset):
         return "Tabel"
     return TYPE_LABELS.get(kind, kind or "?")
 
@@ -45,9 +45,14 @@ def summary_line(asset: Asset) -> str:
     return f"{type_label(asset)} · {owner} · {access_label(asset)}"
 
 
+def is_table(asset: Asset) -> bool:
+    config = asset.get("config") or {}
+    return config.get("kind") == "table" or config.get("geometry_type") == "none"
+
+
 def can_add_to_map(asset: Asset) -> bool:
     """A dataset with geometry: addable as an OGC layer (tables are not served over OGC)."""
-    return asset.get("type") == "dataset" and (asset.get("config") or {}).get("kind") != "table"
+    return asset.get("type") == "dataset" and not is_table(asset)
 
 
 def can_clone(asset: Asset) -> bool:

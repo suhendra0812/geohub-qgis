@@ -121,3 +121,29 @@ project and Map Studio in GeoHub as "someone else":
     terbaru / Konflik… / Clone ulang*; other layers do not.
 26. Copy/paste a clone feature within its layer, and *Split Features* on a
     clone feature → the new feature gets a new `geohub_id`; saving works.
+
+Vector tiles, publish and Processing:
+
+27. A dataset with 50,000+ features: *Tambahkan ke peta* adds a vector tile
+    layer (pan and zoom stay fast; polygons, lines and points are styled). The
+    context menu offers *Tambahkan sebagai layer fitur*; a small dataset
+    shows *Tambahkan sebagai vector tile*. The same entry exists in the search
+    dock and on a GeoHub layer in the Layers panel.
+28. Sign out and in again, then reopen a project with a tile layer → it loads
+    with the new key (no login prompt).
+29. *GeoHub > Publikasikan layer ke GeoHub…* with a polygon layer in another
+    CRS, with Z values and a field named `Nama Jalan` → a dataset appears in
+    *Konten Saya*; shapes line up with the basemap in the web map, the field
+    is `Nama_Jalan`, and the message bar has *Buka di portal*.
+30. Publish with only selected features, and with a layer holding a list or
+    binary field → only the selection is sent; the dialog names the skipped
+    field. A layer without a CRS or a geometry-less table is refused.
+31. Publish 5,000+ features and press *Cancel* in the task manager → the
+    message says what was already sent; the dataset stays in GeoHub.
+32. Drag a vector layer from the Layers panel (or a file from the Browser)
+    onto *Konten Saya* → the publish dialog opens with it; dropping on other
+    nodes does nothing.
+33. Processing toolbox > GeoHub: *Clone dataset* (connection, dataset id,
+    folder) adds the group; *Kirim edit* and *Ambil data terbaru* on a clone
+    layer report counts in the log; on a normal layer they fail with a clear
+    message. Run *Clone dataset* in batch mode for two ids.
