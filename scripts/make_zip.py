@@ -64,6 +64,8 @@ def stage(build_dir: Path) -> Path:
     )
     shutil.copytree(SRC / CLIENT, vendor / CLIENT, ignore=ignore)
     _write_changelog_into(staged / "metadata.txt")
+    if (REPO_ROOT / "LICENSE").is_file():
+        shutil.copyfile(REPO_ROOT / "LICENSE", staged / "LICENSE")
     return staged
 
 

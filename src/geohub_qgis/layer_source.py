@@ -66,5 +66,5 @@ def with_authcfg(source: str, authcfg: str) -> str:
 
 
 def portal_item_url(base_url: str, asset_id: str) -> str:
-    """The asset's page in the GeoHub web app."""
-    return f"{base_url.rstrip('/')}/workspace?asset={asset_id}"
+    """The asset's details page in the GeoHub web app (the Catalogue)."""
+    return f"{base_url.rstrip('/')}/catalogue/item/{asset_id}"

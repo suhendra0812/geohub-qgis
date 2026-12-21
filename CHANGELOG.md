@@ -1,11 +1,17 @@
 # Changelog
 
-All notable changes to the GeoHub QGIS plugin are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow GeoHub's (see [docs/VERSIONING.md](docs/VERSIONING.md)).
+All notable changes to the GeoHub QGIS plugin are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are the plugin's own (see [docs/VERSIONING.md](docs/VERSIONING.md)).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-21
+
+Needs GeoHub 0.6.0 or newer; tested against GeoHub 0.13.0. The sync, OGC and
+API-key endpoints the plugin uses did not change between GeoHub 0.7.0 and 0.13.0.
+
 ### Added
 
+- MIT license, the same as GeoHub.
 - *Cari di GeoHub* dock: search portal content by keyword and type, then add a
   dataset to the map, clone it, open its properties or open it in the portal.
 - *Properti…* dialog: an item's details, with title, description, tags and
@@ -25,6 +31,16 @@ All notable changes to the GeoHub QGIS plugin are listed here. The format follow
 - `scripts/qgis_smoke.py` checks the plugin against a real QGIS install;
   `scripts/untested_audit.py` (run in CI) fails on a public class nothing
   exercises.
+
+### Changed
+
+- The plugin is versioned on its own and states the GeoHub versions it supports
+  (docs/VERSIONING.md); it no longer takes GeoHub's number.
+- *Buka di portal* opens the item's page in the Catalogue
+  (`/catalogue/item/<id>`; GeoHub renamed Workspace to Catalogue in 0.12.0).
+- Item type names follow GeoHub: *Layanan eksternal* (external service),
+  *Layanan tile*, *Database* (was *Sumber data*), and the new *Raster* type.
+- The plugin author is Suhendra (was a company name).
 
 ## [0.7.0] - 2026-12-10
 
@@ -62,6 +78,7 @@ Built and tested against GeoHub 0.7.0.
 - *Clone untuk edit…* into a GeoPackage, *Kirim edit*, *Ambil terbaru*,
   *Konflik…* and *Clone ulang*.
 
-[Unreleased]: https://github.com/suhendra0812/geohub-qgis/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/suhendra0812/geohub-qgis/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/suhendra0812/geohub-qgis/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/suhendra0812/geohub-qgis/releases/tag/v0.7.0
 [0.1.0]: https://github.com/suhendra0812/geohub-qgis/commit/75b4867

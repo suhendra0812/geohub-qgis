@@ -8,13 +8,14 @@ Asset = dict[str, Any]
 
 TYPE_LABELS = {
     "dataset": "Dataset",
+    "raster": "Raster",
     "map": "Peta",
     "app": "Aplikasi",
     "form": "Formulir",
-    "service": "Layanan",
-    "tile": "Tile",
+    "service": "Layanan eksternal",
+    "tile": "Layanan tile",
     "file": "Berkas",
-    "datasource": "Sumber data",
+    "datasource": "Database",
 }
 ACCESS_LABELS = {"private": "Privat", "org": "Organisasi", "public": "Publik"}
 PERMISSION_LABELS = {"view": "Lihat", "edit": "Edit", "manage": "Kelola"}

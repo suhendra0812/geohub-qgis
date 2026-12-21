@@ -12,6 +12,7 @@ Edit GeoHub layers directly from QGIS and push changes back with conflict detect
   the new API key.
 - Clone a dataset into a local GeoPackage, edit it, then push the edits back
   through the GeoHub sync API; pull server changes and resolve conflicts.
+- Needs GeoHub 0.6.0 or newer (tested against 0.13.0).
 - Targets QGIS 4.x (Qt6); the code stays portable to QGIS 3.40 (Qt only via
   `qgis.PyQt`).
 - No runtime dependencies beyond the standard library and what QGIS ships.
@@ -35,5 +36,9 @@ Two packages under `src/`:
 See [docs/development.md](docs/development.md) for the layout, setup, tests,
 headless QGIS checks and distribution, and
 [docs/testing-playbook.md](docs/testing-playbook.md) for the manual tests.
-Changes are listed in [CHANGELOG.md](CHANGELOG.md); versions follow GeoHub's
-(see [docs/VERSIONING.md](docs/VERSIONING.md)).
+Changes are listed in [CHANGELOG.md](CHANGELOG.md); the plugin has its own
+version (see [docs/VERSIONING.md](docs/VERSIONING.md)).
+
+## License
+
+[MIT](LICENSE), the same as GeoHub.

@@ -24,6 +24,7 @@ def test_zip_layout(built):
     names = zipfile.ZipFile(built).namelist()
     assert "geohub_qgis/metadata.txt" in names
     assert "geohub_qgis/__init__.py" in names
+    assert "geohub_qgis/LICENSE" in names
     assert "geohub_qgis/_vendor/geohub_client/client.py" in names
     assert not [n for n in names if "__pycache__" in n or n.endswith(".pyc")]
     assert all(n.startswith("geohub_qgis/") for n in names)
