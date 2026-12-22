@@ -32,7 +32,7 @@ os.environ["QGIS_CUSTOM_CONFIG_PATH"] = tempfile.mkdtemp(prefix="geohub-smoke-pr
 os.environ["QGIS_AUTH_DB_DIR_PATH"] = tempfile.mkdtemp(prefix="geohub-smoke-auth-")
 sys.path.insert(0, sys.argv[1] if len(sys.argv) > 1 else str(ROOT / "src"))
 
-from qgis.core import QgsApplication, QgsProject, QgsSettings, QgsVectorLayer  # noqa: E402
+from qgis.core import Qgis, QgsApplication, QgsProject, QgsSettings, QgsVectorLayer  # noqa: E402
 
 app = QgsApplication([], True)
 app.initQgis()
@@ -442,6 +442,36 @@ def _plugin():
     plugin.show_search()
     assert plugin.search_dock is not None
     plugin.unload()
+
+
+@check("layer context menu: one GeoHub submenu with the entries for the active layer")
+def _context_menu():
+    from qgis.PyQt.QtWidgets import QMainWindow, QMenu
+    from qgis.testing.mocked import get_iface
+
+    import geohub_qgis
+
+    iface = get_iface()
+    window = QMainWindow()
+    iface.mainWindow.return_value = window
+    iface.pluginMenu.return_value = QMenu(window)
+    iface.activeLayer.return_value = None
+    plugin = geohub_qgis.classFactory(iface)
+    plugin.initGui()
+    try:
+        calls = iface.addCustomActionForLayerType.call_args_list
+        assert {c.args[0] for c in calls} == {plugin.context_menu.menuAction()}, calls  # one entry, not one per action
+        assert all(c.args[1] == "" and c.args[3] for c in calls), calls
+        assert [c.args[2] for c in calls] == [Qgis.LayerType.Vector, Qgis.LayerType.VectorTile], calls
+        assert not iface.addCustomActionForLayer.called
+
+        layer = QgsVectorLayer("Point?crs=EPSG:4326", "titik", "memory")
+        iface.activeLayer.return_value = layer
+        plugin._update_actions()
+        texts = [a.text() for a in plugin.context_menu.actions() if not a.isSeparator()]
+        assert texts == ["Publikasikan layer ke GeoHub…"], texts
+    finally:
+        plugin.unload()
 
 
 for name, ok, detail in CHECKS:

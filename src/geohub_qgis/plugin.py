@@ -53,6 +53,7 @@ class GeoHubPlugin:
         self.other_form_action: QAction | None = None
         self.publish_action: QAction | None = None
         self.publish_map_action: QAction | None = None
+        self.context_menu: QMenu | None = None
         self.properties_action: QAction | None = None
         self.sharing_action: QAction | None = None
         self.portal_action: QAction | None = None
@@ -112,19 +113,19 @@ class GeoHubPlugin:
         self.menu.addAction(self.about_action)
         self.iface.pluginMenu().addMenu(self.menu)
 
-        # Layer context menu: only on GeoHub layers (registered per layer).
-        for action in self.layer_menu_actions():
-            self.iface.addCustomActionForLayerType(action, CONTEXT_MENU, Qgis.LayerType.Vector, False)
-        # Any vector layer can be published.
-        self.iface.addCustomActionForLayerType(self.publish_action, CONTEXT_MENU, Qgis.LayerType.Vector, True)
+        # Layer context menu: one *GeoHub* submenu, filled for the active layer by _fill_context_menu.
+        # QGIS's own ``menu`` argument gave every action its own "GeoHub" submenu.
+        self.context_menu = QMenu(CONTEXT_MENU, main)
+        for layer_type in (Qgis.LayerType.Vector, Qgis.LayerType.VectorTile):
+            self.iface.addCustomActionForLayerType(self.context_menu.menuAction(), "", layer_type, True)
         project = QgsProject.instance()
-        project.layersAdded.connect(self._register_layers)
+        project.layersAdded.connect(self._update_actions)
         project.layersRemoved.connect(self._update_actions)
         project.readProject.connect(self._rekey_loaded_project)
         self.iface.currentLayerChanged.connect(self._update_actions)
         # Sync tasks may change write access (e.g. *Aktifkan edit* after a pull).
         QgsApplication.taskManager().allTasksFinished.connect(self._update_actions)
-        self._register_layers(list(project.mapLayers().values()))
+        self._update_actions()
 
         self.processing_provider = GeoHubProcessingProvider()
         QgsApplication.processingRegistry().addProvider(self.processing_provider)
@@ -143,14 +144,31 @@ class GeoHubPlugin:
     def item_actions(self) -> list[QAction]:
         return [a for a in (self.properties_action, self.sharing_action, self.portal_action) if a]
 
-    def layer_menu_actions(self) -> list[QAction]:
-        extra = [a for a in (self.other_form_action, self.clone_layer_action) if a]
-        return self.item_actions() + extra + self.sync_actions()
+    def _fill_context_menu(self) -> None:
+        """Only what applies to the active layer: GeoHub layer or clone entries, and publish for any vector layer."""
+        if self.context_menu is None:
+            return
+        self.context_menu.clear()
+        layer = self.iface.activeLayer()
+        if layer is None:
+            return
+        if layer_clone_path(layer):
+            actions = self.item_actions() + self.sync_actions()
+        elif layer_target(layer) is not None:
+            actions = self.item_actions() + [a for a in (self.other_form_action, self.clone_layer_action) if a]
+        else:
+            actions = []
+        for action in actions:
+            self.context_menu.addAction(action)
+        if layer.type() == Qgis.LayerType.Vector and self.publish_action is not None:
+            if actions:
+                self.context_menu.addSeparator()
+            self.context_menu.addAction(self.publish_action)
 
     def unload(self):
         project = QgsProject.instance()
         for signal, slot in (
-            (project.layersAdded, self._register_layers),
+            (project.layersAdded, self._update_actions),
             (project.layersRemoved, self._update_actions),
             (project.readProject, self._rekey_loaded_project),
             (self.iface.currentLayerChanged, self._update_actions),
@@ -160,9 +178,10 @@ class GeoHubPlugin:
                 signal.disconnect(slot)
             except (TypeError, RuntimeError):
                 pass
-        for action in [*self.layer_menu_actions(), self.publish_action]:
-            if action is not None:
-                self.iface.removeCustomActionForLayerType(action)
+        if self.context_menu is not None:
+            self.iface.removeCustomActionForLayerType(self.context_menu.menuAction())
+            self.context_menu.deleteLater()
+            self.context_menu = None
         if self.search_dock is not None:
             self.iface.removeDockWidget(self.search_dock)
             self.search_dock.deleteLater()
@@ -190,18 +209,6 @@ class GeoHubPlugin:
         log.uninstall()
 
     # ------------------------------------------------------------ clone actions
-
-    def _register_layers(self, layers) -> None:
-        for layer in layers:
-            if layer_clone_path(layer):
-                actions = self.item_actions() + self.sync_actions()
-            elif layer_target(layer) is not None:
-                actions = self.item_actions() + [a for a in (self.other_form_action, self.clone_layer_action) if a]
-            else:
-                continue
-            for action in actions:
-                self.iface.addCustomActionForLayer(action, layer)
-        self._update_actions()
 
     def current_item(self) -> tuple[Connection, str, str] | None:
         """``(connection, asset id, title)`` behind the active layer (a GeoHub OGC layer or a clone)."""
@@ -251,6 +258,7 @@ class GeoHubPlugin:
             self.other_form_action.setEnabled(target is not None)
             tiles = target is not None and self.iface.activeLayer().providerType() == TILE_PROVIDER
             self.other_form_action.setText("Tambahkan sebagai layer fitur" if tiles else "Tambahkan sebagai vector tile")
+        self._fill_context_menu()
 
     def _on_clone(self, handler) -> None:
         path = self.current_clone()
