@@ -685,8 +685,8 @@ def check_wiring() -> None:
     menu = iface.plugins.actions()[0].menu()
     labels = [a.text() for a in menu.actions() if not a.isSeparator()]
     check(labels == ["Hubungkan…", "Kirim edit", "Ambil terbaru", "Konflik…", "Clone ulang", "Tentang"], f"menu {labels}")
-    check([t[0] for t in iface.type_actions] == ["Kirim edit", "Ambil terbaru", "Konflik…", "Clone ulang"]
-          and all(not t[3] for t in iface.type_actions), "sync actions registered for clone layers only")
+    check({t[0] for t in iface.type_actions} == {"GeoHub"} and len(iface.type_actions) == 2,
+          "one context submenu, for vector and vector tile layers")
     check(not plugin.push_action.isEnabled(), "Kirim edit disabled without a clone")
     plugin._on_clone(lambda *_: None)
     check(any("Pilih" in t for _, t in iface.bar.messages), "sync action without a clone warns")
@@ -695,7 +695,7 @@ def check_wiring() -> None:
 
 
 def check_wiring_with_clone(folder: str) -> None:
-    """Kirim edit follows the clone's can_write; clone layers get the context menu actions."""
+    """Kirim edit follows the clone's can_write; clone layers get the context menu entries."""
     from qgis.PyQt.QtCore import QObject, pyqtSignal
     from qgis.PyQt.QtWidgets import QMainWindow, QMenu
 
@@ -743,9 +743,9 @@ def check_wiring_with_clone(folder: str) -> None:
     project = QgsProject.instance()
     wl = clone_mod.add_clone_to_project(writable, project)
     rl = clone_mod.add_clone_to_project(readonly, project)
-    check({lid for _, lid in iface.layer_actions} == {x.id() for x in wl + rl}, "context menu actions added to clone layers")
     iface.active = wl[0]
     iface.currentLayerChanged.emit(wl[0])
+    check(plugin.push_action in plugin.context_menu.actions(), "context submenu of a clone layer has Kirim edit")
     check(plugin.push_action.isEnabled() and plugin.pull_action.isEnabled(), "writable clone: Kirim edit enabled")
     iface.active = rl[0]
     iface.currentLayerChanged.emit(rl[0])

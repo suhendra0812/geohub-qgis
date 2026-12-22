@@ -4,6 +4,11 @@ All notable changes to the GeoHub QGIS plugin are listed here. The format follow
 
 ## [Unreleased]
 
+### Fixed
+
+- The Layers panel context menu showed one "GeoHub" submenu per action; there
+  is now a single *GeoHub* submenu, also on vector tile layers.
+
 ### Added
 
 - Map Studio maps open in QGIS: a *Peta* node in the Browser and the search
