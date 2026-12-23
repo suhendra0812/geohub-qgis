@@ -4,6 +4,10 @@ All notable changes to the GeoHub QGIS plugin are listed here. The format follow
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-23
+
+Needs GeoHub 0.6.0 or newer; tested against GeoHub 0.13.0.
+
 ### Changed
 
 - The interface follows the QGIS language: Indonesian for an Indonesian
@@ -129,7 +133,8 @@ Built and tested against GeoHub 0.7.0.
 - *Clone untuk edit…* into a GeoPackage, *Kirim edit*, *Ambil terbaru*,
   *Konflik…* and *Clone ulang*.
 
-[Unreleased]: https://github.com/suhendra0812/geohub-qgis/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/suhendra0812/geohub-qgis/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/suhendra0812/geohub-qgis/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/suhendra0812/geohub-qgis/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/suhendra0812/geohub-qgis/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/suhendra0812/geohub-qgis/compare/v0.7.0...v0.8.0
