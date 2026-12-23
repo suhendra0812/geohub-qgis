@@ -75,7 +75,7 @@ def test_errors_prefer_the_server_message(response, status, message):
 
 
 def test_invalid_json_is_an_api_error():
-    with pytest.raises(ApiError, match="bukan JSON"):
+    with pytest.raises(ApiError, match="not valid JSON"):
         GeoHubClient("https://h", StubTransport(Response(200, b"<html>"))).me()
 
 

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from qgis.core import QgsApplication, QgsAuthMethodConfig, QgsSettings
 
+from .i18n import tx
 from .qgis_compat import store_auth_config
 
 SETTINGS_GROUP = "geohub/connections"
@@ -46,7 +47,7 @@ def get_connection(name: str) -> Connection | None:
 
 def save_connection(c: Connection) -> None:
     if not valid_name(c.name):
-        raise ValueError("nama koneksi tidak boleh kosong atau memuat '/' atau '\\'")
+        raise ValueError(tx("nama koneksi tidak boleh kosong atau memuat '/' atau '\\'", "the connection name cannot be empty or contain '/' or '\\'"))
     settings = QgsSettings()
     settings.setValue(f"{SETTINGS_GROUP}/{c.name}/base_url", c.base_url.rstrip("/"))
     settings.setValue(f"{SETTINGS_GROUP}/{c.name}/authcfg", c.authcfg)
@@ -75,16 +76,16 @@ def create_auth_config(name: str, api_key: str) -> str:
     """Store ``api_key`` as an APIHeader config (``Authorization: Bearer <key>``); return its id."""
     manager = QgsApplication.authManager()
     if manager.isDisabled():
-        raise RuntimeError(f"Auth Manager QGIS tidak aktif: {manager.disabledMessage()}")
+        raise RuntimeError(tx(f"Auth Manager QGIS tidak aktif: {manager.disabledMessage()}", f"The QGIS Auth Manager is disabled: {manager.disabledMessage()}"))
     # Prompts for (or creates) the master password when it is not yet set.
     if not manager.setMasterPassword(True):
-        raise RuntimeError("Kata sandi master Auth Manager QGIS diperlukan untuk menyimpan API key.")
+        raise RuntimeError(tx("Kata sandi master Auth Manager QGIS diperlukan untuk menyimpan API key.", 'The QGIS Auth Manager master password is needed to store the API key.'))
     config = QgsAuthMethodConfig(AUTH_METHOD)
     config.setName(f"GeoHub - {name}")
     config.setConfig("Authorization", f"Bearer {api_key.strip()}")
     authcfg = store_auth_config(manager, config)
     if not authcfg:
-        raise RuntimeError("Gagal menyimpan API key ke Auth Manager QGIS.")
+        raise RuntimeError(tx("Gagal menyimpan API key ke Auth Manager QGIS.", 'Could not store the API key in the QGIS Auth Manager.'))
     return authcfg
 
 

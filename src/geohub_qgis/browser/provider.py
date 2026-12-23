@@ -9,6 +9,7 @@ from qgis.gui import QgsDataItemGuiProvider
 from qgis.PyQt import sip
 from qgis.PyQt.QtWidgets import QAction, QMessageBox
 
+from ..i18n import tx
 from ..layer_source import prefer_tiles
 from ..settings import Connection, remove_connection, sign_out
 from .items import (
@@ -74,22 +75,22 @@ class GeoHubGuiProvider(QgsDataItemGuiProvider):
 
     def populateContextMenu(self, item, menu, selectedItems, context):  # noqa: N802 - QGIS API
         if isinstance(item, GeoHubRootItem):
-            self._add(menu, "Hubungkan…", lambda: self.open_connect_dialog(None))
+            self._add(menu, tx("Hubungkan…", 'Connect…'), lambda: self.open_connect_dialog(None))
             if self.open_search is not None:
-                self._add(menu, "Cari di GeoHub…", self.open_search)
+                self._add(menu, tx("Cari di GeoHub…", 'Search GeoHub…'), self.open_search)
         elif isinstance(item, MyContentItem):
             if self.publish is not None:
-                self._add(menu, "Publikasikan layer…", lambda: self.publish(None, item.connection))
+                self._add(menu, tx("Publikasikan layer…", 'Publish layer…'), lambda: self.publish(None, item.connection))
         elif isinstance(item, MapListItem):
             if self.publish_map is not None:
-                self._add(menu, "Simpan proyek sebagai peta…", lambda: self.publish_map(item.connection))
+                self._add(menu, tx("Simpan proyek sebagai peta…", 'Save project as map…'), lambda: self.publish_map(item.connection))
         elif isinstance(item, ConnectionItem):
             if item.signed_in:
-                self._add(menu, "Muat ulang", item.refresh)
-                self._add(menu, "Keluar", lambda: self._sign_out(item))
+                self._add(menu, tx("Muat ulang", 'Refresh'), item.refresh)
+                self._add(menu, tx("Keluar", 'Sign out'), lambda: self._sign_out(item))
             else:
-                self._add(menu, "Masuk…", lambda: self.open_connect_dialog(item.connection))
-            self._add(menu, "Hapus koneksi", lambda: self._remove_connection(item))
+                self._add(menu, tx("Masuk…", 'Sign in…'), lambda: self.open_connect_dialog(item.connection))
+            self._add(menu, tx("Hapus koneksi", 'Remove connection'), lambda: self._remove_connection(item))
         elif isinstance(item, (DatasetLayerItem, TableItem, MapItem)):
             self._item_menu(item, menu)
 
@@ -134,26 +135,26 @@ class GeoHubGuiProvider(QgsDataItemGuiProvider):
         actions, connection, asset = self.actions, item.connection, item.asset
         entries = []
         if isinstance(item, MapItem) and actions is not None:
-            entries.append(("Buka peta di QGIS", lambda: actions.open_map(connection, asset)))
+            entries.append((tx("Buka peta di QGIS", 'Open map in QGIS'), lambda: actions.open_map(connection, asset)))
         if isinstance(item, DatasetLayerItem):
             tiles = prefer_tiles(asset)
-            entries.append(("Tambahkan ke peta", lambda: self._add_to_map(item)))
+            entries.append((tx("Tambahkan ke peta", 'Add to map'), lambda: self._add_to_map(item)))
             entries.append(
                 (
-                    "Tambahkan sebagai layer fitur (semua fitur)" if tiles else "Tambahkan sebagai vector tile",
+                    tx("Tambahkan sebagai layer fitur (semua fitur)", 'Add as feature layer (all features)') if tiles else tx("Tambahkan sebagai vector tile", 'Add as vector tiles'),
                     lambda: self._add_to_map(item, tiles=not tiles),
                 )
             )
         if actions is not None:
             entries += [
                 *(
-                    [("Clone untuk edit…", lambda: actions.clone(connection, asset))]
+                    [(tx("Clone untuk edit…", 'Clone for editing…'), lambda: actions.clone(connection, asset))]
                     if not isinstance(item, MapItem)
                     else []
                 ),
-                ("Properti…", lambda: actions.properties(connection, asset["id"])),
-                ("Berbagi…", lambda: actions.sharing(connection, asset["id"])),
-                ("Buka di portal", lambda: actions.open_in_portal(connection, asset["id"])),
+                (tx("Properti…", 'Properties…'), lambda: actions.properties(connection, asset["id"])),
+                (tx("Berbagi…", 'Share…'), lambda: actions.sharing(connection, asset["id"])),
+                (tx("Buka di portal", 'Open in portal'), lambda: actions.open_in_portal(connection, asset["id"])),
             ]
         for text, slot in entries:
             self._add(menu, text, slot)
@@ -161,16 +162,18 @@ class GeoHubGuiProvider(QgsDataItemGuiProvider):
     def _add_to_map(self, item: DatasetLayerItem, tiles: bool | None = None) -> None:
         if add_dataset_to_map(item.connection, item.asset, tiles) is None:
             self.iface.messageBar().pushCritical(
-                "GeoHub", f'Layer "{item.name()}" tidak dapat dimuat dari {item.connection.base_url}/ogc.'
+                "GeoHub", tx(f'Layer "{item.name()}" tidak dapat dimuat dari {item.connection.base_url}/ogc.', f"Layer \"{item.name()}\" could not be loaded from {item.connection.base_url}/ogc.")
             )
 
     def _sign_out(self, item: ConnectionItem) -> None:
         answer = QMessageBox.question(
             self.iface.mainWindow(),
-            "Keluar",
-            f'Keluar dari "{item.connection.name}"? API key-nya dihapus dari Auth Manager QGIS; '
+            tx("Keluar", 'Sign out'),
+            tx(
+f'Keluar dari "{item.connection.name}"? API key-nya dihapus dari Auth Manager QGIS; '
             "nama dan URL koneksi tetap disimpan. Layer GeoHub di proyek tidak bisa dimuat sampai Anda masuk lagi.\n\n"
-            "API key itu sendiri tetap berlaku di portal; cabut di pengaturan akun GeoHub bila tidak dipakai lagi.",
+            "API key itu sendiri tetap berlaku di portal; cabut di pengaturan akun GeoHub bila tidak dipakai lagi."
+, f"Sign out of \"{item.connection.name}\"? Its API key is removed from the QGIS Auth Manager; the connection name and URL are kept. GeoHub layers in the project cannot load until you sign in again.\n\nThe API key itself stays valid in the portal; revoke it in your GeoHub account settings if you no longer use it."),
         )
         if answer == QMessageBox.StandardButton.Yes:
             item.connection = sign_out(item.connection.name) or item.connection
@@ -179,8 +182,8 @@ class GeoHubGuiProvider(QgsDataItemGuiProvider):
     def _remove_connection(self, item: ConnectionItem) -> None:
         answer = QMessageBox.question(
             self.iface.mainWindow(),
-            "Hapus koneksi",
-            f'Hapus koneksi "{item.connection.name}" beserta API key-nya dari Auth Manager?',
+            tx("Hapus koneksi", 'Remove connection'),
+            tx(f'Hapus koneksi "{item.connection.name}" beserta API key-nya dari Auth Manager?', f"Remove connection \"{item.connection.name}\" and its API key from the Auth Manager?"),
         )
         if answer == QMessageBox.StandardButton.Yes:
             remove_connection(item.connection.name)

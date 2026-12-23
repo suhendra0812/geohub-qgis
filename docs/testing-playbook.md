@@ -164,3 +164,9 @@ Map Studio maps:
     layer. *GeoHub > Simpan proyek sebagai peta GeoHub…* lists the layers, then
     the new map opens in Map Studio with the same layers, style, basemap and
     view. A local layer over 5,000 features and a raster are listed as left out.
+
+Language:
+
+38. *Settings > Options > General > Override system locale* = American English,
+    restart QGIS → menus, Browser nodes, dialogs, messages and the Processing
+    algorithms are in English. Set it to Indonesian and restart → Indonesian.

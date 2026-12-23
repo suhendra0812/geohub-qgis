@@ -36,6 +36,9 @@ from qgis.core import Qgis, QgsApplication, QgsProject, QgsSettings, QgsVectorLa
 
 app = QgsApplication([], True)
 app.initQgis()
+# The checks read Indonesian labels, whatever the machine's language is.
+QgsSettings().setValue("locale/overrideFlag", True)
+QgsSettings().setValue("locale/userLocale", "id")
 QgsSettings().setValue("geohub/connections/__smoke__/base_url", "http://127.0.0.1:9")
 QgsSettings().setValue("geohub/connections/__smoke__/authcfg", "smoke01")
 
@@ -472,6 +475,44 @@ def _context_menu():
         assert texts == ["Publikasikan layer ke GeoHub…"], texts
     finally:
         plugin.unload()
+
+
+@check("the language follows QGIS: English for a non-Indonesian locale")
+def _english():
+    from qgis.PyQt.QtWidgets import QMainWindow, QMenu
+    from qgis.testing.mocked import get_iface
+
+    saved = {name: sys.modules.pop(name) for name in list(sys.modules) if name.split(".")[0] == "geohub_qgis"}
+    # Mid-run setting changes do not move QgsApplication.locale() here, so stand in for it.
+    real_locale = QgsApplication.locale
+    QgsApplication.locale = staticmethod(lambda: "en_US")
+    try:
+        package = importlib.import_module("geohub_qgis")
+        iface = get_iface()
+        window = QMainWindow()
+        iface.mainWindow.return_value = window
+        iface.pluginMenu.return_value = QMenu(window)
+        iface.activeLayer.return_value = None
+        plugin = package.classFactory(iface)
+        plugin.initGui()
+        try:
+            assert plugin.connect_action.text() == "Connect…", plugin.connect_action.text()
+            assert plugin.push_action.text() == "Push edits", plugin.push_action.text()
+            from geohub_qgis.item_info import ACCESS_LABELS
+            from geohub_qgis.ui.publish_vector_dialog import PublishVectorDialog
+
+            assert "Private" in ACCESS_LABELS.values(), ACCESS_LABELS
+            assert PublishVectorDialog().windowTitle() == "Publish layer to GeoHub"
+        finally:
+            plugin.unload()
+        for info in pkgutil.walk_packages(package.__path__, "geohub_qgis."):
+            if "._vendor" not in info.name:
+                importlib.import_module(info.name)
+    finally:
+        for name in [n for n in sys.modules if n.split(".")[0] == "geohub_qgis"]:
+            del sys.modules[name]
+        sys.modules.update(saved)
+        QgsApplication.locale = real_locale
 
 
 for name, ok, detail in CHECKS:

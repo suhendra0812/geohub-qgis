@@ -9,18 +9,20 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..i18n import tx
+
 Asset = dict[str, Any]
 
 # (path segment, label, server filters) for the server-filtered buckets.
 SERVER_BUCKETS: tuple[tuple[str, str, dict[str, Any]], ...] = (
-    ("shared", "Dibagikan ke saya", {"shared_with_me": True}),
-    ("favorites", "Favorit", {"favorites": True}),
+    ("shared", tx("Dibagikan ke saya", 'Shared with me'), {"shared_with_me": True}),
+    ("favorites", tx("Favorit", 'Favorites'), {"favorites": True}),
 )
 
 # (path segment, label, access value) for the buckets split client-side.
 ACCESS_BUCKETS: tuple[tuple[str, str, str], ...] = (
-    ("org", "Organisasi", "org"),
-    ("public", "Publik", "public"),
+    ("org", tx("Organisasi", 'Organization'), "org"),
+    ("public", tx("Publik", 'Public'), "public"),
 )
 
 

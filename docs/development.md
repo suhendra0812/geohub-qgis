@@ -13,6 +13,7 @@ src/
     plugin.py           menu, layer context menu, lifecycle
     network.py          QgisTransport on QgsBlockingNetworkRequest + make_client()
     settings.py         connections in QgsSettings, API keys in the Auth Manager
+    i18n.py             tx(indonesian, english): the UI language follows QGIS (pure)
     layer_source.py     GeoHub OGC layer sources: build, recognise, re-key (pure)
     layer_auth.py       find GeoHub layers in the project, point them at a new key
     item_info.py        item labels, permissions and edits (pure)

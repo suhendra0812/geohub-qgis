@@ -47,6 +47,7 @@ from qgis.PyQt.QtXml import QDomDocument
 from geohub_client import GeoHubClient
 
 from ..edit.changes import Baseline, LocalRow, row_hash
+from ..i18n import tx
 from ..network import make_client
 from ..qgis_compat import save_default_style
 from ..settings import Connection
@@ -371,14 +372,14 @@ def update_meta(path: str, values: dict[str, str]) -> None:
 def open_clone(path: str) -> CloneMeta:
     """Read ``geohub_meta``; raises ValueError if ``path`` is not a GeoHub clone."""
     if not os.path.isfile(path):
-        raise ValueError(f"berkas tidak ditemukan: {path}")
+        raise ValueError(tx(f"berkas tidak ditemukan: {path}", f"file not found: {path}"))
     try:
         with closing(sqlite3.connect(path)) as db:
             meta = dict(db.execute("SELECT key, value FROM geohub_meta").fetchall())
     except sqlite3.DatabaseError as exc:
-        raise ValueError(f"bukan clone GeoHub: {path}") from exc
+        raise ValueError(tx(f"bukan clone GeoHub: {path}", f"not a GeoHub clone: {path}")) from exc
     if "asset_id" not in meta:
-        raise ValueError(f"bukan clone GeoHub: {path}")
+        raise ValueError(tx(f"bukan clone GeoHub: {path}", f"not a GeoHub clone: {path}"))
     return CloneMeta(
         portal_url=meta.get("portal_url", ""),
         connection=meta.get("connection", ""),
@@ -685,7 +686,7 @@ def _gpkg_layer(path: str, name: str) -> QgsVectorLayer:
 def _apply_form_config(path: str, name: str, specs: list[FieldSpec]) -> None:
     layer = _gpkg_layer(path, name)
     if not layer.isValid():
-        raise RuntimeError(f"layer {name} tidak dapat dibuka dari {path}")
+        raise RuntimeError(tx(f"layer {name} tidak dapat dibuka dari {path}", f"layer {name} cannot be opened from {path}"))
     fields = layer.fields()
     form = layer.editFormConfig()
     for spec in specs:
@@ -770,14 +771,19 @@ def _copy_form_config(path: str, source: str, target: str) -> None:
 def _save_style(layer: QgsVectorLayer) -> None:
     error = save_default_style(layer, STYLE_NAME)
     if error:
-        raise RuntimeError(f"gaya layer {layer.name()} tidak dapat disimpan: {error}")
+        raise RuntimeError(tx(f"gaya layer {layer.name()} tidak dapat disimpan: {error}", f"the style of layer {layer.name()} could not be saved: {error}"))
 
 
 # ---------------------------------------------------------------- project
 
 
+def read_only_group_names(title: str) -> tuple[str, str]:
+    """A read-only clone's group name in either language: a saved project may have been made in the other one."""
+    return f"{title} (hanya baca)", f"{title} (read-only)"
+
+
 def read_only_group_name(title: str, can_write: bool) -> str:
-    return title if can_write else f"{title} (hanya baca)"
+    return title if can_write else tx(f"{title} (hanya baca)", f"{title} (read-only)")
 
 
 def layer_clone_path(layer) -> str | None:

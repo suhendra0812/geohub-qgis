@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import quote
 
+from ..i18n import tx
+
 DEFAULT_BASEMAP = "ofm-liberty"
 TAGS = ["map-studio", "peta"]
 MAP_VERSION = "qgis-plugin"
@@ -84,16 +86,16 @@ def _classify(raw: dict[str, Any]) -> tuple[str, str]:
             return "wmts", ""
         if service == "WFS":
             return "wfs", ""
-        return "unsupported", f"jenis layanan {service or '?'} tidak didukung"
+        return "unsupported", tx(f"jenis layanan {service or '?'} tidak didukung", f"service type {service or '?'} is not supported")
     if raw.get("itemType") == "raster":
-        return "unsupported", "layer raster hosted (COG) belum didukung"
+        return "unsupported", tx("layer raster hosted (COG) belum didukung", 'hosted raster (COG) layers are not supported yet')
     if raw.get("itemType") == "live":
-        return "unsupported", "layer live belum didukung"
+        return "unsupported", tx("layer live belum didukung", 'live layers are not supported yet')
     if raw.get("assetId") and not raw.get("data"):
         return "dataset", ""
     if (raw.get("data") or {}).get("features") is not None:
         return "geojson", ""
-    return "unsupported", "layer tidak punya sumber data"
+    return "unsupported", tx("layer tidak punya sumber data", 'the layer has no data source')
 
 
 def parse_map(config: dict[str, Any], fallback_title: str = "") -> MapSpec:
@@ -109,7 +111,7 @@ def parse_map(config: dict[str, Any], fallback_title: str = "") -> MapSpec:
         if renderer and renderer.get("type") not in (None, "single", "unique", "graduated"):
             renderer = None
         if (raw.get("filter") or {}).get("enabled"):
-            notes.append("filter peta tidak diterapkan")
+            notes.append(tx("filter peta tidak diterapkan", 'the map filter is not applied'))
         layers.append(
             MapLayer(
                 id=str(raw["id"]),
@@ -143,7 +145,7 @@ def basemap_xyz(basemap_id: str) -> tuple[str, str, str]:
         name, url = BASEMAP_XYZ[basemap_id]
         return name, url, ""
     name, url = BASEMAP_XYZ[_OSM_FALLBACK]
-    return name, url, f"basemap {basemap_id} diganti OpenStreetMap"
+    return name, url, tx(f"basemap {basemap_id} diganti OpenStreetMap", f"basemap {basemap_id} replaced with OpenStreetMap")
 
 
 def extent_for_view(

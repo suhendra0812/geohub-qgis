@@ -4,6 +4,12 @@ All notable changes to the GeoHub QGIS plugin are listed here. The format follow
 
 ## [Unreleased]
 
+### Changed
+
+- The interface follows the QGIS language: Indonesian for an Indonesian
+  locale, English for any other (it was Indonesian only). Restart QGIS or
+  reload the plugin after changing the language.
+
 ## [0.10.0] - 2026-12-22
 
 Needs GeoHub 0.6.0 or newer; tested against GeoHub 0.13.0.

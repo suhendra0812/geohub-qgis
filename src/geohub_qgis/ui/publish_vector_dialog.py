@@ -20,6 +20,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..edit.sync import SyncTask
+from ..i18n import tx
 from ..item_info import ACCESS_LABELS
 from ..network import make_client
 from ..publish.vector import PublishCanceled, PublishResult, prepare_source, publish_vector
@@ -27,7 +28,7 @@ from ..settings import Connection, get_connection, load_connections
 from .common import error_text, html_escape, open_in_portal, run_in_background
 
 _running: set[SyncTask] = set()  # keeps task wrappers alive until they finish
-ROOT_FOLDER = "(folder akar)"
+ROOT_FOLDER = tx("(folder akar)", '(root folder)')
 
 
 class PublishVectorDialog(QDialog):
@@ -35,7 +36,7 @@ class PublishVectorDialog(QDialog):
 
     def __init__(self, parent=None, layer=None, connection: Connection | None = None):
         super().__init__(parent)
-        self.setWindowTitle("Publikasikan layer ke GeoHub")
+        self.setWindowTitle(tx("Publikasikan layer ke GeoHub", 'Publish layer to GeoHub'))
         self.setMinimumWidth(460)
 
         self.connection_combo = QComboBox()
@@ -48,7 +49,7 @@ class PublishVectorDialog(QDialog):
         self.layer_combo.setFilters(Qgis.LayerFilters(Qgis.LayerFilter.VectorLayer))
         if layer is not None:
             self.layer_combo.setLayer(layer)
-        self.selected_box = QCheckBox("Hanya fitur yang terpilih")
+        self.selected_box = QCheckBox(tx("Hanya fitur yang terpilih", 'Selected features only'))
         self.title_edit = QLineEdit()
         self.description_edit = QPlainTextEdit()
         self.description_edit.setFixedHeight(70)
@@ -64,13 +65,13 @@ class PublishVectorDialog(QDialog):
         form.addRow("Portal", self.connection_combo)
         form.addRow("Layer", self.layer_combo)
         form.addRow("", self.selected_box)
-        form.addRow("Judul", self.title_edit)
-        form.addRow("Deskripsi", self.description_edit)
-        form.addRow("Akses", self.access_combo)
+        form.addRow(tx("Judul", 'Title'), self.title_edit)
+        form.addRow(tx("Deskripsi", 'Description'), self.description_edit)
+        form.addRow(tx("Akses", 'Access'), self.access_combo)
         form.addRow("Folder", self.folder_combo)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.ok_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
-        self.ok_button.setText("Publikasikan")
+        self.ok_button.setText(tx("Publikasikan", 'Publish'))
         buttons.accepted.connect(self._accept)
         buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
@@ -83,7 +84,7 @@ class PublishVectorDialog(QDialog):
         self._layer_changed()
         self._load_folders()
         if self.connection_combo.count() == 0:
-            self.info.setText("Belum ada koneksi yang masuk. Pakai GeoHub > Hubungkan… dulu.")
+            self.info.setText(tx("Belum ada koneksi yang masuk. Pakai GeoHub > Hubungkan… dulu.", 'No signed-in connection. Use GeoHub > Connect… first.'))
             self.ok_button.setEnabled(False)
 
     # ------------------------------------------------------------ state
@@ -112,9 +113,9 @@ class PublishVectorDialog(QDialog):
             self.info.setText(f"<span style='color:#b35900'>{html_escape(str(exc))}</span>")
             self.ok_button.setEnabled(False)
             return
-        text = f"{source.geometry_type}, {source.feature_count:,} fitur, {len(source.columns)} kolom".replace(",", ".")
+        text = tx(f"{source.geometry_type}, {source.feature_count:,} fitur, {len(source.columns)} kolom", f"{source.geometry_type}, {source.feature_count:,} features, {len(source.columns)} columns").replace(",", ".")
         if source.skipped_fields:
-            text += f". Kolom tidak ikut (jenis tidak didukung): {', '.join(source.skipped_fields)}"
+            text += tx(f". Kolom tidak ikut (jenis tidak didukung): {', '.join(source.skipped_fields)}", f". Columns left out (unsupported type): {', '.join(source.skipped_fields)}")
         self.info.setText(html_escape(text))
         self.ok_button.setEnabled(self.connection_combo.count() > 0)
 
@@ -135,11 +136,11 @@ class PublishVectorDialog(QDialog):
 
     def _accept(self) -> None:
         if not self.title_edit.text().strip():
-            QMessageBox.warning(self, "GeoHub", "Judul wajib diisi.")
+            QMessageBox.warning(self, "GeoHub", tx("Judul wajib diisi.", 'A title is required.'))
             return
         if self.access_combo.currentData() == "public":
             answer = QMessageBox.question(
-                self, "GeoHub", "Jadikan dataset ini publik? Siapa pun, termasuk yang tidak masuk, dapat melihatnya."
+                self, "GeoHub", tx("Jadikan dataset ini publik? Siapa pun, termasuk yang tidak masuk, dapat melihatnya.", 'Make this dataset public? Anyone, including people not signed in, can see it.')
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return
@@ -179,35 +180,35 @@ def start_publish(iface, layer=None, connection: Connection | None = None, on_do
         if isinstance(error, PublishCanceled):
             _report(iface, conn, error.result, canceled=True)
         elif error is not None or result is None:
-            bar.pushCritical("GeoHub", f"Publikasi gagal: {error_text(error)}")
+            bar.pushCritical("GeoHub", tx(f"Publikasi gagal: {error_text(error)}", f"Publishing failed: {error_text(error)}"))
         else:
             _report(iface, conn, result)
         if on_done is not None:
             on_done()
 
-    task = SyncTask(f"GeoHub: publikasi {details['title']}", work, done)
+    task = SyncTask(tx(f"GeoHub: publikasi {details['title']}", f"GeoHub: publish {details['title']}"), work, done)
     _running.add(task)
     QgsApplication.taskManager().addTask(task)
-    bar.pushInfo("GeoHub", f"Mengunggah {source.feature_count} fitur ke {conn.name}…")
+    bar.pushInfo("GeoHub", tx(f"Mengunggah {source.feature_count} fitur ke {conn.name}…", f"Uploading {source.feature_count} features to {conn.name}…"))
 
 
 def _report(iface, conn: Connection, result: PublishResult, canceled: bool = False) -> None:
     title = result.asset.get("title", "")
-    parts = [f"{result.sent} fitur terkirim"]
+    parts = [tx(f"{result.sent} fitur terkirim", f"{result.sent} features sent")]
     if result.skipped_geometry:
-        parts.append(f"{result.skipped_geometry} dilewati (geometri tidak didukung)")
+        parts.append(tx(f"{result.skipped_geometry} dilewati (geometri tidak didukung)", f"{result.skipped_geometry} skipped (unsupported geometry)"))
     if result.rejected:
-        parts.append(f"{len(result.rejected)} ditolak server (mis. {html_escape(result.rejected[0][1])})")
-    prefix = "Publikasi dibatalkan" if canceled else "Dataset dibuat"
+        parts.append(tx(f"{len(result.rejected)} ditolak server (mis. {html_escape(result.rejected[0][1])})", f"{len(result.rejected)} rejected by the server (e.g. {html_escape(result.rejected[0][1])})"))
+    prefix = tx("Publikasi dibatalkan", 'Publishing canceled') if canceled else tx("Dataset dibuat", 'Dataset created')
     text = f'{prefix}: "{html_escape(title)}", ' + ", ".join(parts) + "."
     if canceled:
-        text += " Yang sudah terkirim tetap ada di GeoHub."
+        text += tx(" Yang sudah terkirim tetap ada di GeoHub.", ' What was already sent stays in GeoHub.')
     clean = not (canceled or result.rejected or result.skipped_geometry)
     bar = iface.messageBar()
     item = bar.createMessage("GeoHub", text)
     asset_id = result.asset.get("id")
     if asset_id:
-        button = QPushButton("Buka di portal")
+        button = QPushButton(tx("Buka di portal", 'Open in portal'))
         button.clicked.connect(lambda: open_in_portal(conn.base_url, asset_id))
         item.layout().addWidget(button)
     bar.pushWidget(item, Qgis.MessageLevel.Success if clean else Qgis.MessageLevel.Warning)

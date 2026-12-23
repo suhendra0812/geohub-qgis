@@ -17,6 +17,7 @@ from qgis.PyQt.QtWidgets import (
 from geohub_client import ApiError
 from geohub_client.urls import is_insecure_url
 
+from ..i18n import tx
 from ..layer_auth import rekey_project_layers
 from ..network import make_client
 from ..settings import (
@@ -29,8 +30,10 @@ from ..settings import (
 )
 
 INSECURE_URL_WARNING = (
-    "Peringatan: URL ini memakai http:// tanpa enkripsi. API key dan data dapat dibaca "
+    tx(
+"Peringatan: URL ini memakai http:// tanpa enkripsi. API key dan data dapat dibaca "
     "di jaringan; gunakan https:// bila portal mendukungnya."
+, 'Warning: this URL uses unencrypted http://. The API key and data can be read on the network; use https:// if the portal supports it.')
 )
 
 
@@ -44,7 +47,7 @@ class ConnectDialog(QDialog):
 
     def __init__(self, parent=None, existing: Connection | None = None):
         super().__init__(parent)
-        self.setWindowTitle("Masuk ke GeoHub" if existing else "Hubungkan ke GeoHub")
+        self.setWindowTitle(tx("Masuk ke GeoHub", 'Sign in to GeoHub') if existing else tx("Hubungkan ke GeoHub", 'Connect to GeoHub'))
         self.connection: Connection | None = None
         self.display_name = ""
         self.rekeyed_layers = 0
@@ -62,11 +65,11 @@ class ConnectDialog(QDialog):
             self.url_edit.setText(existing.base_url)
 
         form = QFormLayout()
-        form.addRow("Nama koneksi", self.name_edit)
-        form.addRow("URL portal", self.url_edit)
+        form.addRow(tx("Nama koneksi", 'Connection name'), self.name_edit)
+        form.addRow(tx("URL portal", 'Portal URL'), self.url_edit)
         form.addRow("API key", self.key_edit)
 
-        note = QLabel("API key disimpan terenkripsi di Auth Manager QGIS.")
+        note = QLabel(tx("API key disimpan terenkripsi di Auth Manager QGIS.", 'The API key is stored encrypted in the QGIS Auth Manager.'))
         note.setWordWrap(True)
         note.setAlignment(Qt.AlignmentFlag.AlignLeft)
         # Non-blocking: plain HTTP is allowed, but the user is told the key is exposed.
@@ -92,13 +95,13 @@ class ConnectDialog(QDialog):
         base_url = self.url_edit.text().strip().rstrip("/")
         api_key = self.key_edit.text().strip()
         if not valid_name(name):
-            QMessageBox.warning(self, "GeoHub", "Nama koneksi wajib diisi dan tidak boleh memuat '/' atau '\\'.")
+            QMessageBox.warning(self, "GeoHub", tx("Nama koneksi wajib diisi dan tidak boleh memuat '/' atau '\\'.", "A connection name is required and cannot contain '/' or '\\'."))
             return
         if not base_url.lower().startswith(("http://", "https://")):
-            QMessageBox.warning(self, "GeoHub", "URL portal harus diawali http:// atau https://.")
+            QMessageBox.warning(self, "GeoHub", tx("URL portal harus diawali http:// atau https://.", 'The portal URL must start with http:// or https://.'))
             return
         if not api_key:
-            QMessageBox.warning(self, "GeoHub", "API key wajib diisi.")
+            QMessageBox.warning(self, "GeoHub", tx("API key wajib diisi.", 'An API key is required.'))
             return
 
         try:
@@ -132,16 +135,16 @@ class ConnectDialog(QDialog):
         self.connection = connection
         user = me.get("user", me)  # /api/me returns the user object itself
         self.display_name = user.get("display_name") or user.get("username") or "?"
-        message = f"Terhubung sebagai {self.display_name}"
+        message = tx(f"Terhubung sebagai {self.display_name}", f"Connected as {self.display_name}")
         if self.rekeyed_layers:
-            message += f"\n{self.rekeyed_layers} layer di proyek ini kini memakai API key yang baru."
+            message += tx(f"\n{self.rekeyed_layers} layer di proyek ini kini memakai API key yang baru.", f"\n{self.rekeyed_layers} layers in this project now use the new API key.")
         QMessageBox.information(self, "GeoHub", message)
         self.accept()
 
 
 def _connect_error(exc: ApiError) -> str:
     if exc.status == 401:
-        return f"API key ditolak oleh server: {exc.message}"
+        return tx(f"API key ditolak oleh server: {exc.message}", f"The server rejected the API key: {exc.message}")
     if exc.status == 0:
-        return f"Tidak dapat menghubungi portal: {exc.message}"
-    return f"Gagal terhubung ({exc.status}): {exc.message}"
+        return tx(f"Tidak dapat menghubungi portal: {exc.message}", f"Cannot reach the portal: {exc.message}")
+    return tx(f"Gagal terhubung ({exc.status}): {exc.message}", f"Failed to connect ({exc.status}): {exc.message}")

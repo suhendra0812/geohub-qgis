@@ -18,6 +18,7 @@ PURE = [
     *(PLUGIN / "offline" / f"{name}.py" for name in ("geometry", "layout", "reclone", "schema")),
     PLUGIN / "browser" / "buckets.py",
     PLUGIN / "item_info.py",
+    PLUGIN / "i18n.py",
     PLUGIN / "layer_source.py",
     PLUGIN / "publish" / "schema.py",
     PLUGIN / "maps" / "model.py",

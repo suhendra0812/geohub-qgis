@@ -114,7 +114,7 @@ class GeoHubClient:
         try:
             return json.loads(content.decode("utf-8")) if content else None
         except (UnicodeDecodeError, ValueError) as exc:
-            raise ApiError(status, f"respons bukan JSON yang valid: {exc}") from exc
+            raise ApiError(status, f"response is not valid JSON: {exc}") from exc
 
 
 def _asset_path(asset_id: str, suffix: str = "") -> str:

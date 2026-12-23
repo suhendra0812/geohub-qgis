@@ -18,6 +18,7 @@ from ..edit.sync import (
     reload_clone_layers,
     unlock_clone_layers,
 )
+from ..i18n import tx
 from ..offline.clone import (
     CloneCanceled,
     open_clone,
@@ -44,40 +45,44 @@ def start_pull(iface, path: str) -> None:
         _sync_tasks.discard(task)
         unlock_clone_layers(lock)
         if isinstance(error, CloneCanceled):
-            bar.pushInfo("GeoHub", "Ambil terbaru dibatalkan.")
+            bar.pushInfo("GeoHub", tx("Ambil terbaru dibatalkan.", 'Pull canceled.'))
             return
         if error is not None or result is None:
-            bar.pushCritical("GeoHub", f"Ambil terbaru gagal: {api_error_text(error) if error else 'kesalahan tidak diketahui'}")
+            bar.pushCritical("GeoHub", tx(f"Ambil terbaru gagal: {api_error_text(error) if error else tx('kesalahan tidak diketahui', 'unknown error')}", f"Pull failed: {api_error_text(error) if error else tx('kesalahan tidak diketahui', 'unknown error')}"))
             return
         kept = reload_clone_layers(path)
         add_new_layers(path, result.new_layers)
         if kept:
             bar.pushWarning(
                 "GeoHub",
-                f"Layer {', '.join(kept)} masih punya edit yang belum disimpan dan tidak dimuat ulang. "
-                "Menyimpannya akan menimpa data terbaru dari server; batalkan edit itu bila tidak diperlukan.",
+                tx(
+f"Layer {', '.join(kept)} masih punya edit yang belum disimpan dan tidak dimuat ulang. "
+                "Menyimpannya akan menimpa data terbaru dari server; batalkan edit itu bila tidak diperlukan."
+, f"Layer {', '.join(kept)} still has unsaved edits and was not reloaded. Saving them would overwrite the newer server data; discard them if you do not need them."),
             )
         text = (
-            f"Ambil terbaru selesai: {len(result.upsert)} diperbarui, {len(result.delete)} dihapus, "
+            tx(
+f"Ambil terbaru selesai: {len(result.upsert)} diperbarui, {len(result.delete)} dihapus, "
             f"{len(result.conflicts)} konflik."
+, f"Pull finished: {len(result.upsert)} updated, {len(result.delete)} deleted, {len(result.conflicts)} conflicts.")
         )
         if result.conflicts:
-            bar.pushWarning("GeoHub", text + " Selesaikan konflik lewat GeoHub > Konflik….")
+            bar.pushWarning("GeoHub", text + tx(" Selesaikan konflik lewat GeoHub > Konflik….", ' Resolve conflicts via GeoHub > Conflicts….'))
         else:
             bar.pushSuccess("GeoHub", text)
         if editing_can_be_enabled(path):
             answer = QMessageBox.question(
                 parent,
                 "GeoHub",
-                "Dataset ini sekarang bisa Anda edit. Aktifkan edit pada clone ini?",
+                tx("Dataset ini sekarang bisa Anda edit. Aktifkan edit pada clone ini?", 'You can now edit this dataset. Enable editing on this clone?'),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             )
             if answer == QMessageBox.StandardButton.Yes:
                 apply_write_access(path)
-                bar.pushSuccess("GeoHub", "Edit diaktifkan.")
+                bar.pushSuccess("GeoHub", tx("Edit diaktifkan.", 'Editing enabled.'))
         elif result.can_write_before and not result.can_write:
             apply_write_access(path)
-            bar.pushWarning("GeoHub", "Anda tidak lagi punya akses tulis; clone dibuat hanya baca.")
+            bar.pushWarning("GeoHub", tx("Anda tidak lagi punya akses tulis; clone dibuat hanya baca.", 'You no longer have write access; the clone is now read-only.'))
 
-    task = SyncTask(f"Ambil terbaru {meta.title}", lambda feedback: pull_clone(path, client, feedback), done)
+    task = SyncTask(tx(f"Ambil terbaru {meta.title}", f"Pull latest {meta.title}"), lambda feedback: pull_clone(path, client, feedback), done)
     start_sync_task(task, path)

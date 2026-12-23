@@ -21,6 +21,7 @@ from qgis.PyQt.QtWidgets import (
     QVBoxLayout,
 )
 
+from ..i18n import tx
 from ..item_info import ACCESS_LABELS, PERMISSION_LABELS, permission_at_least, share_label, title_of
 from ..network import make_client
 from ..settings import Connection
@@ -39,7 +40,7 @@ class SharingDialog(QDialog):
 
     def __init__(self, connection: Connection, asset_id: str, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Berbagi item GeoHub")
+        self.setWindowTitle(tx("Berbagi item GeoHub", 'Share GeoHub item'))
         self.setMinimumWidth(460)
         self.connection = connection
         self.asset_id = asset_id
@@ -47,10 +48,10 @@ class SharingDialog(QDialog):
         self.asset: dict = {}
         self.saved = False
 
-        self.status = QLabel("Memuat…")
+        self.status = QLabel(tx("Memuat…", 'Loading…'))
         self.status.setWordWrap(True)
 
-        access_box = QGroupBox("Siapa yang bisa melihat")
+        access_box = QGroupBox(tx("Siapa yang bisa melihat", 'Who can see it'))
         self.access_group = QButtonGroup(self)
         access_layout = QVBoxLayout(access_box)
         self.access_buttons: dict[str, QRadioButton] = {}
@@ -59,22 +60,22 @@ class SharingDialog(QDialog):
             self.access_group.addButton(button)
             self.access_buttons[value] = button
             access_layout.addWidget(button)
-        self.apply_access_button = QPushButton("Terapkan akses")
+        self.apply_access_button = QPushButton(tx("Terapkan akses", 'Apply access'))
         self.apply_access_button.clicked.connect(self._apply_access)
         access_layout.addWidget(self.apply_access_button)
 
-        shares_box = QGroupBox("Dibagikan ke tim dan pengguna")
+        shares_box = QGroupBox(tx("Dibagikan ke tim dan pengguna", 'Shared with teams and users'))
         self.shares_list = QListWidget()
-        self.remove_button = QPushButton("Hapus berbagi")
+        self.remove_button = QPushButton(tx("Hapus berbagi", 'Remove share'))
         self.remove_button.clicked.connect(self._remove_share)
         self.team_combo = QComboBox()
         self.permission_combo = QComboBox()
         for value, label in PERMISSION_LABELS.items():
             self.permission_combo.addItem(label, value)
-        self.add_button = QPushButton("Bagikan")
+        self.add_button = QPushButton(tx("Bagikan", 'Share'))
         self.add_button.clicked.connect(self._add_share)
         add_row = QHBoxLayout()
-        add_row.addWidget(QLabel("Tim"))
+        add_row.addWidget(QLabel(tx("Tim", 'Team')))
         add_row.addWidget(self.team_combo, 1)
         add_row.addWidget(self.permission_combo)
         add_row.addWidget(self.add_button)
@@ -105,18 +106,18 @@ class SharingDialog(QDialog):
                 return asset, [], []
             return asset, client.shares(asset_id), client.teams()
 
-        run_in_background(f"GeoHub: berbagi {asset_id}", work, self._loaded)
+        run_in_background(tx(f"GeoHub: berbagi {asset_id}", f"GeoHub: sharing {asset_id}"), work, self._loaded)
 
     def _loaded(self, result, error) -> None:
         if sip.isdeleted(self):
             return
         if error is not None or result is None:
-            self.status.setText(f"Gagal memuat: {error_text(error)}")
+            self.status.setText(tx(f"Gagal memuat: {error_text(error)}", f"Failed to load: {error_text(error)}"))
             return
         asset, shares, teams = result
         self.asset = asset
         manage = permission_at_least(asset, "manage")
-        note = "" if manage else "<br>Hanya pengelola item yang dapat mengubah berbagi."
+        note = "" if manage else tx("<br>Hanya pengelola item yang dapat mengubah berbagi.", '<br>Only managers of the item can change sharing.')
         self.status.setText(f"<b>{title_of(asset)}</b>{note}")
         button = self.access_buttons.get(asset.get("access", ""))
         if button is not None:
@@ -146,12 +147,12 @@ class SharingDialog(QDialog):
             work()
         except Exception as exc:  # noqa: BLE001 - shown to the user
             QGuiApplication.restoreOverrideCursor()
-            QMessageBox.critical(self, "GeoHub", f"Gagal: {error_text(exc)}")
+            QMessageBox.critical(self, "GeoHub", tx(f"Gagal: {error_text(exc)}", f"Failed: {error_text(exc)}"))
             return False
         QGuiApplication.restoreOverrideCursor()
         self.saved = True
         self._set_enabled(False)
-        self.status.setText("Memuat…")
+        self.status.setText(tx("Memuat…", 'Loading…'))
         self._load()
         return True
 
@@ -161,7 +162,7 @@ class SharingDialog(QDialog):
             return
         if access == "public":
             answer = QMessageBox.question(
-                self, "GeoHub", "Jadikan item ini publik? Siapa pun, termasuk yang tidak masuk, dapat melihatnya."
+                self, "GeoHub", tx("Jadikan item ini publik? Siapa pun, termasuk yang tidak masuk, dapat melihatnya.", 'Make this item public? Anyone, including people not signed in, can see it.')
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return

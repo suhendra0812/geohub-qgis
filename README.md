@@ -12,6 +12,7 @@ Edit GeoHub layers directly from QGIS and push changes back with conflict detect
   GeoHub as a new dataset (menu, layer context menu, or drag onto *Konten Saya*).
 - Open a Map Studio map as a layer group in QGIS, or save the QGIS project
   as a new map (layers, styles and view).
+- The interface is in Indonesian or English, following the QGIS language.
 - Run clone, push and pull from the Processing toolbox (*GeoHub* group), also
   in batch or in models.
 - Sign out of a connection and back in; GeoHub layers in the project switch to

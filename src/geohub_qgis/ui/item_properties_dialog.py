@@ -18,6 +18,7 @@ from qgis.PyQt.QtWidgets import (
     QVBoxLayout,
 )
 
+from ..i18n import tx
 from ..item_info import (
     PERMISSION_LABELS,
     access_label,
@@ -43,7 +44,7 @@ class ItemPropertiesDialog(QDialog):
 
     def __init__(self, connection: Connection, asset_id: str, actions, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Properti item GeoHub")
+        self.setWindowTitle(tx("Properti item GeoHub", 'GeoHub item properties'))
         self.setMinimumWidth(480)
         self.connection = connection
         self.asset_id = asset_id
@@ -51,39 +52,39 @@ class ItemPropertiesDialog(QDialog):
         self.asset: dict = {}
         self.saved = False
 
-        self.status = QLabel("Memuat…")
+        self.status = QLabel(tx("Memuat…", 'Loading…'))
         self.title_edit = QLineEdit()
         self.description_edit = QPlainTextEdit()
         self.description_edit.setFixedHeight(90)
         self.tags_edit = QLineEdit()
-        self.tags_edit.setPlaceholderText("tag dipisah koma")
-        self.favorite_box = QCheckBox("Favorit")
+        self.tags_edit.setPlaceholderText(tx("tag dipisah koma", 'comma-separated tags'))
+        self.favorite_box = QCheckBox(tx("Favorit", 'Favorite'))
         self.info = {key: QLabel("-") for key in ("type", "owner", "access", "permission", "count", "extent", "dates", "id")}
         for label in self.info.values():
             label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             label.setWordWrap(True)
 
         form = QFormLayout()
-        form.addRow("Judul", self.title_edit)
-        form.addRow("Deskripsi", self.description_edit)
-        form.addRow("Tag", self.tags_edit)
+        form.addRow(tx("Judul", 'Title'), self.title_edit)
+        form.addRow(tx("Deskripsi", 'Description'), self.description_edit)
+        form.addRow(tx("Tag", 'Tags'), self.tags_edit)
         form.addRow("", self.favorite_box)
         for key, text in (
-            ("type", "Tipe"),
-            ("owner", "Pemilik"),
-            ("access", "Akses"),
-            ("permission", "Izin Anda"),
-            ("count", "Jumlah fitur"),
+            ("type", tx("Tipe", 'Type')),
+            ("owner", tx("Pemilik", 'Owner')),
+            ("access", tx("Akses", 'Access')),
+            ("permission", tx("Izin Anda", 'Your permission')),
+            ("count", tx("Jumlah fitur", 'Feature count')),
             ("extent", "Extent (WGS 84)"),
-            ("dates", "Dibuat / diubah"),
+            ("dates", tx("Dibuat / diubah", 'Created / changed')),
             ("id", "ID"),
         ):
             form.addRow(text, self.info[key])
 
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Close)
         self.save_button = self.buttons.button(QDialogButtonBox.StandardButton.Save)
-        self.share_button = QPushButton("Berbagi…")
-        self.portal_button = QPushButton("Buka di portal")
+        self.share_button = QPushButton(tx("Berbagi…", 'Share…'))
+        self.portal_button = QPushButton(tx("Buka di portal", 'Open in portal'))
         self.buttons.addButton(self.share_button, QDialogButtonBox.ButtonRole.ActionRole)
         self.buttons.addButton(self.portal_button, QDialogButtonBox.ButtonRole.ActionRole)
         self.buttons.accepted.connect(self._save)
@@ -104,13 +105,13 @@ class ItemPropertiesDialog(QDialog):
 
     def _load(self) -> None:
         client = make_client(self.connection.base_url, self.connection.authcfg)
-        run_in_background(f"GeoHub: properti {self.asset_id}", lambda: client.asset(self.asset_id), self._loaded)
+        run_in_background(tx(f"GeoHub: properti {self.asset_id}", f"GeoHub: properties {self.asset_id}"), lambda: client.asset(self.asset_id), self._loaded)
 
     def _loaded(self, asset, error) -> None:
         if sip.isdeleted(self):
             return
         if error is not None or not isinstance(asset, dict):
-            self.status.setText(f"Gagal memuat item: {error_text(error)}")
+            self.status.setText(tx(f"Gagal memuat item: {error_text(error)}", f"Failed to load the item: {error_text(error)}"))
             return
         self.show_asset(asset)
 
@@ -173,12 +174,12 @@ class ItemPropertiesDialog(QDialog):
                 self.saved = True
         except Exception as exc:  # noqa: BLE001 - shown to the user
             QGuiApplication.restoreOverrideCursor()
-            QMessageBox.critical(self, "GeoHub", f"Gagal menyimpan: {error_text(exc)}")
+            QMessageBox.critical(self, "GeoHub", tx(f"Gagal menyimpan: {error_text(exc)}", f"Failed to save: {error_text(exc)}"))
             return
         QGuiApplication.restoreOverrideCursor()
         self.accept()
 
     def _share(self) -> None:
         self.actions.sharing(self.connection, self.asset_id)
-        self.status.setText("Memuat…")
+        self.status.setText(tx("Memuat…", 'Loading…'))
         self._load()

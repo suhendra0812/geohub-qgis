@@ -22,6 +22,7 @@ from qgis.PyQt.QtGui import QColor
 
 from geohub_client import ApiError, GeoHubClient
 
+from ..i18n import tx
 from ..item_info import is_table
 from ..layer_source import OGC_PROVIDER, ogc_layer_uri, prefer_tiles, vector_tile_uri
 from ..network import make_client
@@ -29,7 +30,7 @@ from ..settings import Connection, load_connections
 from .buckets import ACCESS_BUCKETS, SERVER_BUCKETS, others_with_access, sort_by_title
 
 ROOT_PATH = "geohub:"
-SIGNED_OUT = "Belum masuk. Klik kanan koneksi > Masuk…"
+SIGNED_OUT = tx("Belum masuk. Klik kanan koneksi > Masuk…", 'Signed out. Right-click the connection > Sign in…')
 
 
 def tile_renderer(
@@ -73,8 +74,8 @@ def add_dataset_to_map(connection: Connection, asset: dict, tiles: bool | None =
 
 def _error_text(exc: Exception) -> str:
     if isinstance(exc, ApiError):
-        return f"Gagal memuat dari GeoHub ({exc.status}): {exc.message}" if exc.status else f"Gagal terhubung: {exc.message}"
-    return f"Gagal memuat dari GeoHub: {exc}"
+        return tx(f"Gagal memuat dari GeoHub ({exc.status}): {exc.message}", f"Failed to load from GeoHub ({exc.status}): {exc.message}") if exc.status else tx(f"Gagal terhubung: {exc.message}", f"Failed to connect: {exc.message}")
+    return tx(f"Gagal memuat dari GeoHub: {exc}", f"Failed to load from GeoHub: {exc}")
 
 
 # ---------------------------------------------------------------- items
@@ -94,7 +95,7 @@ class ConnectionItem(QgsDataCollectionItem):
         super().__init__(parent, connection.name, f"{ROOT_PATH}/{connection.name}", "GeoHub")
         self.connection = connection
         self.setIcon(QgsApplication.getThemeIcon("/mIconConnect.svg"))
-        self.setToolTip(connection.base_url if connection.authcfg else f"{connection.base_url} (belum masuk)")
+        self.setToolTip(connection.base_url if connection.authcfg else tx(f"{connection.base_url} (belum masuk)", f"{connection.base_url} (signed out)"))
 
     @property
     def signed_in(self) -> bool:
@@ -104,7 +105,7 @@ class ConnectionItem(QgsDataCollectionItem):
         base = self.path()
         if not self.signed_in:
             return [QgsErrorItem(self, SIGNED_OUT, f"{base}/signed-out")]
-        children: list[QgsDataItem] = [MyContentItem(self, "Konten Saya", f"{base}/mine", self.connection)]
+        children: list[QgsDataItem] = [MyContentItem(self, tx("Konten Saya", 'My Content'), f"{base}/mine", self.connection)]
         children += [
             AssetListItem(self, label, f"{base}/{segment}", self.connection, filters)
             for segment, label, filters in SERVER_BUCKETS
@@ -114,7 +115,7 @@ class ConnectionItem(QgsDataCollectionItem):
             AccessBucketItem(self, label, f"{base}/{segment}", self.connection, access)
             for segment, label, access in ACCESS_BUCKETS
         ]
-        children.append(MapListItem(self, "Peta", f"{base}/maps", self.connection))
+        children.append(MapListItem(self, tx("Peta", 'Maps'), f"{base}/maps", self.connection))
         return children
 
 
@@ -195,7 +196,7 @@ class MapItem(QgsDataItem):
         self.asset = asset
         self.connection = connection
         self.setIcon(QgsApplication.getThemeIcon("/mActionAddMap.svg"))
-        self.setToolTip(asset.get("description") or "Peta Map Studio (klik ganda untuk membuka)")
+        self.setToolTip(asset.get("description") or tx("Peta Map Studio (klik ganda untuk membuka)", 'Map Studio map (double-click to open)'))
         self.setState(Qgis.BrowserItemState.Populated)
 
 
@@ -218,5 +219,5 @@ class TableItem(QgsDataItem):
         self.asset = asset
         self.connection = connection
         self.setIcon(QgsApplication.getThemeIcon("/mIconTableLayer.svg"))
-        self.setToolTip("Tabel tanpa geometri (hanya bisa di-clone)")
+        self.setToolTip(tx("Tabel tanpa geometri (hanya bisa di-clone)", 'Table without geometry (can only be cloned)'))
         self.setState(Qgis.BrowserItemState.Populated)
