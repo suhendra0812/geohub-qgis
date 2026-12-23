@@ -17,6 +17,7 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from ..i18n import tx
 from ..item_info import can_add_to_map, can_clone, is_map, summary_line, title_of
 from ..layer_source import prefer_tiles
 from ..network import make_client
@@ -25,35 +26,35 @@ from .common import error_text, run_in_background
 from .item_actions import ItemActions
 
 ROLE = Qt.ItemDataRole.UserRole
-TYPES = (("Dataset", "dataset"), ("Semua tipe", None), ("Peta", "map"), ("Aplikasi", "app"))
+TYPES = (("Dataset", "dataset"), (tx("Semua tipe", 'All types'), None), (tx("Peta", 'Maps'), "map"), (tx("Aplikasi", 'Apps'), "app"))
 RESULT_LIMIT = 100
 
 
 class SearchDock(QgsDockWidget):
     def __init__(self, actions: ItemActions, parent=None):
-        super().__init__("Cari di GeoHub", parent)
+        super().__init__(tx("Cari di GeoHub", 'Search GeoHub'), parent)
         self.setObjectName("GeoHubSearchDock")
         self.actions = actions
         self._generation = 0  # drops answers to searches that were superseded
 
         self.connection_combo = QComboBox()
         self.query_edit = QLineEdit()
-        self.query_edit.setPlaceholderText("Kata kunci (judul, deskripsi, tag)")
+        self.query_edit.setPlaceholderText(tx("Kata kunci (judul, deskripsi, tag)", 'Keywords (title, description, tags)'))
         self.query_edit.setClearButtonEnabled(True)
         self.type_combo = QComboBox()
         for label, value in TYPES:
             self.type_combo.addItem(label, value)
-        self.search_button = QPushButton("Cari")
+        self.search_button = QPushButton(tx("Cari", 'Search'))
         self.status = QLabel("")
         self.status.setWordWrap(True)
         self.results = QListWidget()
         self.results.setWordWrap(True)
 
-        self.add_button = QPushButton("Tambahkan ke peta")
-        self.alt_add_button = QPushButton("Sebagai tile")
+        self.add_button = QPushButton(tx("Tambahkan ke peta", 'Add to map'))
+        self.alt_add_button = QPushButton(tx("Sebagai tile", 'As tiles'))
         self.clone_button = QPushButton("Clone…")
-        self.properties_button = QPushButton("Properti…")
-        self.portal_button = QPushButton("Buka di portal")
+        self.properties_button = QPushButton(tx("Properti…", 'Properties…'))
+        self.portal_button = QPushButton(tx("Buka di portal", 'Open in portal'))
 
         top = QHBoxLayout()
         top.addWidget(self.query_edit, 1)
@@ -99,7 +100,7 @@ class SearchDock(QgsDockWidget):
         if index >= 0:
             self.connection_combo.setCurrentIndex(index)
         if self.connection_combo.count() == 0:
-            self.status.setText("Belum ada koneksi yang masuk. Pakai GeoHub > Hubungkan… dulu.")
+            self.status.setText(tx("Belum ada koneksi yang masuk. Pakai GeoHub > Hubungkan… dulu.", 'No signed-in connection. Use GeoHub > Connect… first.'))
         self.search_button.setEnabled(self.connection_combo.count() > 0)
 
     def _connection(self) -> Connection | None:
@@ -117,11 +118,11 @@ class SearchDock(QgsDockWidget):
         generation = self._generation
         text, asset_type = self.query_edit.text(), self.type_combo.currentData()
         client = make_client(connection.base_url, connection.authcfg)
-        self.status.setText("Mencari…")
+        self.status.setText(tx("Mencari…", 'Searching…'))
         self.results.clear()
         self._update_buttons()
         run_in_background(
-            f"GeoHub: cari {text!r}",
+            tx(f"GeoHub: cari {text!r}", f"GeoHub: search {text!r}"),
             lambda: client.search(text, asset_type=asset_type, limit=RESULT_LIMIT),
             lambda result, error: self._show(generation, connection.name, result, error),
         )
@@ -130,11 +131,11 @@ class SearchDock(QgsDockWidget):
         if sip.isdeleted(self) or generation != self._generation:
             return
         if error is not None:
-            self.status.setText(f"Pencarian gagal: {error_text(error)}")
+            self.status.setText(tx(f"Pencarian gagal: {error_text(error)}", f"Search failed: {error_text(error)}"))
             return
         assets = assets or []
-        more = " (ditampilkan 100 teratas; persempit kata kunci)" if len(assets) >= RESULT_LIMIT else ""
-        self.status.setText(f"{len(assets)} hasil{more}" if assets else "Tidak ada hasil.")
+        more = tx(" (ditampilkan 100 teratas; persempit kata kunci)", ' (top 100 shown; narrow your keywords)') if len(assets) >= RESULT_LIMIT else ""
+        self.status.setText(f"{len(assets)} hasil{more}" if assets else tx("Tidak ada hasil.", 'No results.'))
         for asset in assets:
             item = QListWidgetItem(f"{title_of(asset)}\n{summary_line(asset)}")
             item.setToolTip(asset.get("description") or title_of(asset))
@@ -158,9 +159,9 @@ class SearchDock(QgsDockWidget):
         addable = bool(selected) and can_add_to_map(asset)
         is_a_map = bool(selected) and is_map(asset)
         self.add_button.setEnabled(addable or is_a_map)
-        self.add_button.setText("Buka peta" if is_a_map else "Tambahkan ke peta")
+        self.add_button.setText(tx("Buka peta", 'Open map') if is_a_map else tx("Tambahkan ke peta", 'Add to map'))
         self.alt_add_button.setEnabled(addable)
-        self.alt_add_button.setText("Sebagai layer fitur" if prefer_tiles(asset) else "Sebagai tile")
+        self.alt_add_button.setText(tx("Sebagai layer fitur", 'As feature layer') if prefer_tiles(asset) else tx("Sebagai tile", 'As tiles'))
         self.clone_button.setEnabled(bool(selected) and can_clone(asset))
         self.properties_button.setEnabled(bool(selected))
         self.portal_button.setEnabled(bool(selected))

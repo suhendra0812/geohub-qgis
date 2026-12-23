@@ -23,6 +23,7 @@ from qgis.core import QgsFeedback, QgsProject, QgsTask, QgsVectorLayer
 from geohub_client import ApiError, GeoHubClient
 from geohub_client.urls import same_portal
 
+from ..i18n import tx
 from ..network import make_client
 from ..offline.clone import (
     CLONE_PROPERTY,
@@ -40,6 +41,7 @@ from ..offline.clone import (
     layer_clone_path,
     open_clone,
     read_only_group_name,
+    read_only_group_names,
     read_rows,
     unidentified_rows,
     update_meta,
@@ -74,15 +76,17 @@ def client_for_clone(path: str) -> GeoHubClient:
     meta = open_clone(path)
     conn = get_connection(meta.connection)
     if conn is None:
-        raise SyncError(f"Koneksi '{meta.connection}' tidak ditemukan. Hubungkan lagi lewat GeoHub > Hubungkan….")
+        raise SyncError(tx(f"Koneksi '{meta.connection}' tidak ditemukan. Hubungkan lagi lewat GeoHub > Hubungkan….", f"Connection '{meta.connection}' was not found. Connect again via GeoHub > Connect…."))
     if meta.portal_url and not same_portal(conn.base_url, meta.portal_url):
         raise SyncError(
-            f"Koneksi '{meta.connection}' sekarang mengarah ke {conn.base_url}, sedangkan clone ini dibuat dari "
+            tx(
+f"Koneksi '{meta.connection}' sekarang mengarah ke {conn.base_url}, sedangkan clone ini dibuat dari "
             f"{meta.portal_url}. Hubungkan lagi koneksi '{meta.connection}' ke {meta.portal_url} lewat "
             "GeoHub > Hubungkan…."
+, f"Connection '{meta.connection}' now points to {conn.base_url}, but this clone was made from {meta.portal_url}. Reconnect '{meta.connection}' to {meta.portal_url} via GeoHub > Connect….")
         )
     if not conn.authcfg:
-        raise SyncError(f"Koneksi '{meta.connection}' sudah keluar. Masuk lagi lewat klik kanan koneksi > Masuk….")
+        raise SyncError(tx(f"Koneksi '{meta.connection}' sudah keluar. Masuk lagi lewat klik kanan koneksi > Masuk….", f"Connection '{meta.connection}' is signed out. Right-click the connection > Sign in…."))
     return make_client(conn.base_url, conn.authcfg)
 
 
@@ -155,7 +159,7 @@ def push_clone(path: str, client: GeoHubClient, feedback: QgsFeedback, batch_siz
     chunks = batches(ops, batch_size)
     for n, chunk in enumerate(chunks):
         if feedback.isCanceled():
-            result.error = "Dibatalkan."
+            result.error = tx("Dibatalkan.", 'Canceled.')
             break
         try:
             response = client.push(meta.asset_id, chunk) or {}
@@ -304,7 +308,7 @@ def resolve_conflict(path: str, geohub_id: str, keep: Literal["server", "mine"])
     """*Pakai versi server* / *Pakai versi saya* for one conflict row, then drop the conflict."""
     conflicts = conflict_rows(path)
     if geohub_id not in conflicts:
-        raise SyncError(f"Tidak ada konflik untuk {geohub_id}.")
+        raise SyncError(tx(f"Tidak ada konflik untuk {geohub_id}.", f"No conflict for {geohub_id}."))
     server, _source = conflicts[geohub_id]
     version = server_version(server)
     if keep == "server":
@@ -486,7 +490,7 @@ def apply_write_access(path: str, project: QgsProject | None = None) -> None:
     for layer in project_clone_layers(path, project):
         layer.setReadOnly(not meta.can_write)  # refused while a layer is in edit mode; edits are kept
     group = clone_group(path, project)
-    if group is not None and group.name() in (meta.title, read_only_group_name(meta.title, False)):
+    if group is not None and group.name() in (meta.title, *read_only_group_names(meta.title)):
         group.setName(read_only_group_name(meta.title, meta.can_write))
 
 

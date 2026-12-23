@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from ..browser.items import add_dataset_to_map
+from ..i18n import tx
 from ..item_info import is_map, title_of
 from ..layer_source import prefer_tiles
 from ..settings import Connection
@@ -37,20 +38,20 @@ class ItemActions:
 
         bar = self.iface.messageBar()
         client = make_client(connection.base_url, connection.authcfg)
-        bar.pushInfo("GeoHub", f'Membuka peta "{title_of(asset)}"…')
+        bar.pushInfo("GeoHub", tx(f'Membuka peta "{title_of(asset)}"…', f"Opening map \"{title_of(asset)}\"…"))
 
         def done(fetched, error) -> None:
             if error is not None or fetched is None:
-                bar.pushCritical("GeoHub", f"Peta tidak bisa dibuka: {error_text(error)}")
+                bar.pushCritical("GeoHub", tx(f"Peta tidak bisa dibuka: {error_text(error)}", f"The map could not be opened: {error_text(error)}"))
                 return
             opened = build_map(fetched, connection, asset["id"], self.iface.mapCanvas())
-            text = f'Peta "{opened.group_name}" dibuka: {opened.added} layer.'
+            text = tx(f'Peta "{opened.group_name}" dibuka: {opened.added} layer.', f"Map \"{opened.group_name}\" opened: {opened.added} layers.")
             if opened.notes:
                 bar.pushWarning("GeoHub", text + " Perhatian: " + "; ".join(opened.notes))
             else:
                 bar.pushSuccess("GeoHub", text)
 
-        run_in_background(f"GeoHub: buka peta {title_of(asset)}", lambda: fetch_map(client, asset["id"]), done)
+        run_in_background(tx(f"GeoHub: buka peta {title_of(asset)}", f"GeoHub: open map {title_of(asset)}"), lambda: fetch_map(client, asset["id"]), done)
 
     def add_to_map(self, connection: Connection, asset: dict, tiles: bool | None = None) -> None:
         """Add a dataset; ``tiles`` None picks vector tiles for large datasets, else feature layers.
@@ -63,7 +64,7 @@ class ItemActions:
         if add_dataset_to_map(connection, asset, tiles) is None:
             where = "/api/tiles" if tiles or (tiles is None and prefer_tiles(asset)) else "/ogc"
             self.iface.messageBar().pushCritical(
-                "GeoHub", f'Layer "{title_of(asset)}" tidak dapat dimuat dari {connection.base_url}{where}.'
+                "GeoHub", tx(f'Layer "{title_of(asset)}" tidak dapat dimuat dari {connection.base_url}{where}.', f"Layer \"{title_of(asset)}\" could not be loaded from {connection.base_url}{where}.")
             )
 
     def clone(self, connection: Connection, asset: dict) -> None:

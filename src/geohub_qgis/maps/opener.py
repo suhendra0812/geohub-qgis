@@ -32,6 +32,7 @@ from qgis.PyQt.QtGui import QColor
 from geohub_client import GeoHubClient
 
 from ..browser.items import make_dataset_layer, tile_renderer
+from ..i18n import tx
 from ..offline.clone import default_clone_folder
 from ..settings import Connection
 from .model import (
@@ -146,7 +147,7 @@ def style_vector_layer(layer: QgsVectorLayer, spec: MapLayer) -> str:
         if symbol is not None:
             layer.renderer().setSymbol(symbol)
         if renderer.get("type") in ("unique", "graduated"):
-            note = "simbologi kelas tidak lengkap, dipakai gaya tunggal"
+            note = tx("simbologi kelas tidak lengkap, dipakai gaya tunggal", 'incomplete class symbology, a single style is used')
     if spec.labels and spec.labels.get("template"):
         settings = QgsPalLayerSettings()
         settings.fieldName = label_expression(str(spec.labels["template"]))
@@ -176,7 +177,7 @@ def build_map(
     """Add the map's group to ``project`` and zoom ``canvas`` to its saved view."""
     project = project or QgsProject.instance()
     spec = fetched.spec
-    group = project.layerTreeRoot().insertGroup(0, spec.title or "Peta GeoHub")
+    group = project.layerTreeRoot().insertGroup(0, spec.title or tx("Peta GeoHub", 'GeoHub map'))
     opened = OpenedMap(group.name())
 
     def add(layer, name: str, opacity: float = 1.0, visible: bool = True) -> None:
@@ -192,26 +193,26 @@ def build_map(
         if item.kind == "dataset":
             asset = fetched.assets.get(item.asset_id or "")
             if asset is None:
-                reason = f"dataset tidak bisa dibaca ({fetched.problems.get(item.id, 'tidak ditemukan')})"
+                reason = tx(f"dataset tidak bisa dibaca ({fetched.problems.get(item.id, tx('tidak ditemukan', 'not found'))})", f"the dataset cannot be read ({fetched.problems.get(item.id, tx('tidak ditemukan', 'not found'))})")
             else:
                 layer = make_dataset_layer(connection, asset, name=item.name)
                 if layer is None:
-                    reason = "dataset gagal dimuat"
+                    reason = tx("dataset gagal dimuat", 'the dataset failed to load')
         elif item.kind == "geojson":
             layer = _geojson_layer(map_id, item)
             if not layer.isValid():
-                layer, reason = None, "GeoJSON tidak bisa dibuka"
+                layer, reason = None, tx("GeoJSON tidak bisa dibuka", 'the GeoJSON cannot be opened')
         elif item.kind in ("xyz", "wms", "wmts"):
             source = {"xyz": xyz_source, "wms": wms_source, "wmts": wmts_source}[item.kind](item.ogc or {})
             layer = QgsRasterLayer(source, item.name, "wms")
             if not layer.isValid():
-                layer, reason = None, "layanan peta tidak bisa dibuka"
+                layer, reason = None, tx("layanan peta tidak bisa dibuka", 'the map service cannot be opened')
         elif item.kind == "wfs":
             layer = QgsVectorLayer(wfs_source(item.ogc or {}), item.name, "WFS")
             if not layer.isValid():
-                layer, reason = None, "layanan WFS tidak bisa dibuka"
+                layer, reason = None, tx("layanan WFS tidak bisa dibuka", 'the WFS service cannot be opened')
         if layer is None:
-            opened.notes.append(f"{item.name}: {reason or 'tidak didukung'}")
+            opened.notes.append(f"{item.name}: {reason or tx('tidak didukung', 'not supported')}")
             continue
         extra = item.note
         if isinstance(layer, QgsVectorLayer):
@@ -226,7 +227,7 @@ def build_map(
                 )
             )
             if item.renderer and item.renderer.get("type") in ("unique", "graduated"):
-                extra = "; ".join(n for n in (extra, "simbologi kelas tidak tersedia pada vector tile") if n)
+                extra = "; ".join(n for n in (extra, tx("simbologi kelas tidak tersedia pada vector tile", 'class symbology is not available on vector tiles')) if n)
         if extra:
             opened.notes.append(f"{item.name}: {extra}")
         add(layer, item.name, item.opacity, item.visible)

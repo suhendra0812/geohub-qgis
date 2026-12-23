@@ -26,6 +26,7 @@ from qgis.core import (
 
 from geohub_client import GeoHubClient
 
+from ..i18n import tx
 from ..layer_auth import layer_target
 from ..offline.clone import layer_clone_path, open_clone
 from ..publish.vector import _geometry, _value, prepare_source
@@ -159,7 +160,7 @@ def collect_project(
     if basemap:
         draft.basemap_id = basemap
     else:
-        draft.notes.append("tidak ada basemap yang dikenali di proyek; dipakai OpenFreeMap Liberty")
+        draft.notes.append(tx("tidak ada basemap yang dikenali di proyek; dipakai OpenFreeMap Liberty", 'no known basemap in the project; using OpenFreeMap Liberty'))
     return draft
 
 
@@ -169,7 +170,7 @@ def _layer_entry(layer: QgsMapLayer, connection: Connection, draft: MapDraft, se
     if isinstance(layer, QgsRasterLayer):
         if layer.providerType() == "wms" and basemap_id_for_source(layer.source()):
             return "basemap"
-        draft.notes.append(f"{name}: layer raster belum bisa disimpan ke peta")
+        draft.notes.append(tx(f"{name}: layer raster belum bisa disimpan ke peta", f"{name}: raster layers cannot be saved to a map yet"))
         return None
     found = layer_target(layer)
     clone_path = layer_clone_path(layer) if isinstance(layer, QgsVectorLayer) else None
@@ -192,16 +193,16 @@ def _layer_entry(layer: QgsMapLayer, connection: Connection, draft: MapDraft, se
             asset_id, name, "dataset", geometry_type=kind, style=style, renderer=renderer, asset_id=asset_id
         )
     if isinstance(layer, QgsVectorTileLayer):
-        draft.notes.append(f"{name}: vector tile non-GeoHub tidak bisa disimpan ke peta")
+        draft.notes.append(tx(f"{name}: vector tile non-GeoHub tidak bisa disimpan ke peta", f"{name}: non-GeoHub vector tiles cannot be saved to a map"))
         return None
     if isinstance(layer, QgsVectorLayer):
         try:
             geometry_name = _GEOMETRY_NAMES.get(layer.geometryType())
             if geometry_name is None:
-                raise ValueError("layer tanpa geometri")
+                raise ValueError(tx("layer tanpa geometri", 'layer without geometry'))
             if layer.featureCount() > INLINE_LIMIT:
                 draft.notes.append(
-                    f"{name}: {layer.featureCount()} fitur, terlalu besar untuk ditanam; publikasikan dulu sebagai dataset"
+                    tx(f"{name}: {layer.featureCount()} fitur, terlalu besar untuk ditanam; publikasikan dulu sebagai dataset", f"{name}: {layer.featureCount()} features, too large to embed; publish it as a dataset first")
                 )
                 return None
             renderer, style = _renderer_of(layer)
@@ -218,7 +219,7 @@ def _layer_entry(layer: QgsMapLayer, connection: Connection, draft: MapDraft, se
             renderer=renderer,
             data=data,
         )
-    draft.notes.append(f"{name}: jenis layer tidak didukung")
+    draft.notes.append(tx(f"{name}: jenis layer tidak didukung", f"{name}: unsupported layer type"))
     return None
 
 
@@ -231,13 +232,13 @@ def publish_map(client: GeoHubClient, draft: MapDraft, details: dict[str, Any]) 
             try:
                 asset = client.asset(layer.asset_id)
             except Exception as exc:  # noqa: BLE001 - one unreadable dataset only drops its layer
-                notes.append(f"{layer.name}: dataset tidak bisa dibaca ({exc})")
+                notes.append(tx(f"{layer.name}: dataset tidak bisa dibaca ({exc})", f"{layer.name}: the dataset cannot be read ({exc})"))
                 continue
             geometry = (asset.get("config") or {}).get("geometry_type") or layer.geometry_type
             layer.geometry_type = str(geometry).replace("Multi", "")
         layers.append(layer)
     if not layers:
-        raise ValueError("Tidak ada layer yang bisa disimpan ke peta.")
+        raise ValueError(tx("Tidak ada layer yang bisa disimpan ke peta.", 'No layer can be saved to the map.'))
     config = build_config(
         details["title"], details.get("description") or "", draft.basemap_id, draft.center, draft.zoom, layers
     )

@@ -4,23 +4,25 @@ from __future__ import annotations
 
 from typing import Any
 
+from .i18n import tx
+
 Asset = dict[str, Any]
 
 TYPE_LABELS = {
     "dataset": "Dataset",
     "raster": "Raster",
-    "map": "Peta",
-    "app": "Aplikasi",
-    "form": "Formulir",
-    "service": "Layanan eksternal",
-    "tile": "Layanan tile",
-    "file": "Berkas",
+    "map": tx("Peta", 'Map'),
+    "app": tx("Aplikasi", 'App'),
+    "form": tx("Formulir", 'Form'),
+    "service": tx("Layanan eksternal", 'External service'),
+    "tile": tx("Layanan tile", 'Tile service'),
+    "file": tx("Berkas", 'File'),
     "datasource": "Database",
 }
-ACCESS_LABELS = {"private": "Privat", "org": "Organisasi", "public": "Publik"}
-PERMISSION_LABELS = {"view": "Lihat", "edit": "Edit", "manage": "Kelola"}
+ACCESS_LABELS = {"private": tx("Privat", 'Private'), "org": tx("Organisasi", 'Organization'), "public": tx("Publik", 'Public')}
+PERMISSION_LABELS = {"view": tx("Lihat", 'View'), "edit": "Edit", "manage": tx("Kelola", 'Manage')}
 PERMISSIONS = tuple(PERMISSION_LABELS)  # weakest first
-PRINCIPAL_LABELS = {"user": "Pengguna", "team": "Tim"}
+PRINCIPAL_LABELS = {"user": tx("Pengguna", 'User'), "team": tx("Tim", 'Team')}
 
 
 def title_of(asset: Asset) -> str:
@@ -30,13 +32,13 @@ def title_of(asset: Asset) -> str:
 def type_label(asset: Asset) -> str:
     kind = asset.get("type", "")
     if kind == "dataset" and is_table(asset):
-        return "Tabel"
+        return tx("Tabel", 'Table')
     return TYPE_LABELS.get(kind, kind or "?")
 
 
 def access_label(asset: Asset) -> str:
     label = ACCESS_LABELS.get(asset.get("access", ""), asset.get("access") or "?")
-    return f"{label}, dibagikan" if asset.get("shared") else label
+    return tx(f"{label}, dibagikan", f"{label}, shared") if asset.get("shared") else label
 
 
 def summary_line(asset: Asset) -> str:
@@ -86,7 +88,7 @@ def changed_fields(asset: Asset, title: str, description: str, tags: list[str]) 
     """
     title = title.strip()
     if not title:
-        raise ValueError("Judul tidak boleh kosong.")
+        raise ValueError(tx("Judul tidak boleh kosong.", 'The title cannot be empty.'))
     out: dict[str, Any] = {}
     if title != (asset.get("title") or ""):
         out["title"] = title
@@ -116,5 +118,5 @@ def share_label(share: dict[str, Any]) -> str:
     kind = PRINCIPAL_LABELS.get(share.get("principal_type", ""), share.get("principal_type", "?"))
     name = share.get("principal_name") or share.get("principal_id", "?")
     permission = PERMISSION_LABELS.get(share.get("permission", ""), share.get("permission", "?"))
-    expires = f", sampai {str(share['expires_at'])[:10]}" if share.get("expires_at") else ""
+    expires = tx(f", sampai {str(share['expires_at'])[:10]}", f", until {str(share['expires_at'])[:10]}") if share.get("expires_at") else ""
     return f"{kind}: {name} ({permission}{expires})"

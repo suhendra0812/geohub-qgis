@@ -13,6 +13,8 @@ import uuid
 from collections.abc import Iterable
 from typing import Any
 
+from ..i18n import tx
+
 GEOMETRY_TYPES = ("Point", "LineString", "Polygon", "MultiPoint", "MultiLineString", "MultiPolygon")
 MAX_FIELD_LENGTH = 63  # GeoHub's column name limit (MAX_FIELD_LEN)
 
@@ -38,7 +40,7 @@ def geometry_type_from_wkb(name: str) -> str:
     """
     base = _WKB_SUFFIX.sub("", name or "")
     if base not in GEOMETRY_TYPES:
-        raise ValueError(f"jenis geometri {name or 'tanpa geometri'} tidak didukung (pakai titik, garis atau poligon)")
+        raise ValueError(tx(f"jenis geometri {name or tx('tanpa geometri', 'no geometry')} tidak didukung (pakai titik, garis atau poligon)", f"geometry type {name or tx('tanpa geometri', 'no geometry')} is not supported (use points, lines or polygons)"))
     return base
 
 
@@ -55,7 +57,7 @@ def safe_field_names(names: Iterable[str]) -> list[str]:
     out: list[str] = []
     taken: set[str] = set()
     for original in names:
-        name = _UNSAFE.sub("_", original.strip()) or "kolom"
+        name = _UNSAFE.sub("_", original.strip()) or tx("kolom", "column")
         if name[0].isdigit() or name.startswith("__"):
             name = "f_" + name.lstrip("_")
         name = name[:MAX_FIELD_LENGTH]

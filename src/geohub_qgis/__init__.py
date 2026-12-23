@@ -65,6 +65,11 @@ _install_vendored_client()
 
 
 def classFactory(iface):  # type: ignore[no-untyped-def]  # noqa: N802 - name required by QGIS
+    from qgis.core import QgsApplication
+
+    from .i18n import set_language
+
+    set_language(QgsApplication.locale())  # before .plugin: module-level labels are built on import
     from .plugin import GeoHubPlugin
 
     return GeoHubPlugin(iface)

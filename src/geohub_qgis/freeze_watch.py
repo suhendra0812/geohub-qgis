@@ -26,6 +26,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from .i18n import tx
+
 LOGGER = logging.getLogger(__name__)
 ENV_VAR = "GEOHUB_FREEZE_WATCH"
 SETTING = "geohub/debug/freeze_watch"
@@ -73,7 +75,7 @@ def enabled(env: dict[str, str] | None = None, setting: Any = None) -> bool:
 
 def thread_stack(thread_id: int) -> str:
     frame = sys._current_frames().get(thread_id)  # noqa: SLF001 - the documented way to read another thread's stack
-    return "".join(traceback.format_stack(frame)) if frame is not None else "(stack tidak tersedia)\n"
+    return "".join(traceback.format_stack(frame)) if frame is not None else tx("(stack tidak tersedia)", "(stack unavailable)") + "\n"
 
 
 class FreezeWatch:
@@ -94,7 +96,7 @@ class FreezeWatch:
         self._timer.timeout.connect(lambda: self.heartbeat.beat(self.clock()))
         self._timer.start()
         self._thread.start()
-        LOGGER.info("freeze watch aktif; laporan ditulis ke %s", self.log_path)
+        LOGGER.info(tx("freeze watch aktif; laporan ditulis ke %s", "freeze watch on; reports go to %s"), self.log_path)
 
     def stop(self) -> None:
         self._stop.set()
@@ -109,9 +111,9 @@ class FreezeWatch:
                 continue
             kind, seconds = event
             if kind == "stall":
-                self._write(f"GUI thread tidak merespons {seconds:.1f} dtk. Stack:\n{thread_stack(self.gui_thread_id)}")
+                self._write(tx("GUI thread tidak merespons", "GUI thread not responding for") + f" {seconds:.1f} s. Stack:\n{thread_stack(self.gui_thread_id)}")
             else:
-                self._write(f"GUI thread pulih setelah {seconds:.1f} dtk.\n")
+                self._write(tx("GUI thread pulih setelah", "GUI thread recovered after") + f" {seconds:.1f} s.\n")
 
     def _write(self, text: str) -> None:
         stamp = time.strftime("%Y-%m-%d %H:%M:%S")

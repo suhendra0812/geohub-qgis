@@ -25,6 +25,7 @@ from ..edit.sync import (
     reload_clone_layers,
     resolve_conflict,
 )
+from ..i18n import tx
 from .common import is_busy, save_pending_layer_edits
 
 
@@ -36,16 +37,16 @@ class ConflictDialog(QDialog):
         self.iface = iface
         self.path = path
         self.items: list[ConflictItem] = []
-        self.setWindowTitle("Konflik sinkron")
+        self.setWindowTitle(tx("Konflik sinkron", 'Sync conflicts'))
         self.resize(760, 420)
         self.list = QListWidget()
         self.list.currentRowChanged.connect(self._show)
         self.table = QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels(["Atribut", "Milik saya", "Server"])
+        self.table.setHorizontalHeaderLabels([tx("Atribut", 'Attribute'), tx("Milik saya", 'Mine'), "Server"])
         self.note = QLabel()
         self.note.setWordWrap(True)
-        self.server_button = QPushButton("Pakai versi server")
-        self.mine_button = QPushButton("Pakai versi saya")
+        self.server_button = QPushButton(tx("Pakai versi server", 'Use server version'))
+        self.mine_button = QPushButton(tx("Pakai versi saya", 'Use my version'))
         self.server_button.clicked.connect(lambda: self._resolve("server"))
         self.mine_button.clicked.connect(lambda: self._resolve("mine"))
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
@@ -78,7 +79,7 @@ class ConflictDialog(QDialog):
         self.mine_button.setEnabled(not empty)
         if empty:
             self.table.setRowCount(0)
-            self.note.setText("Tidak ada konflik.")
+            self.note.setText(tx("Tidak ada konflik.", 'No conflicts.'))
         else:
             self.list.setCurrentRow(0)
 
@@ -92,7 +93,7 @@ class ConflictDialog(QDialog):
             for j, value in enumerate(values):
                 self.table.setItem(i, j, QTableWidgetItem(value))
         self.table.resizeColumnsToContents()
-        self.note.setText(f"geohub_id {item.geohub_id}, versi server {item.server.get('version', '?')}")
+        self.note.setText(tx(f"geohub_id {item.geohub_id}, versi server {item.server.get('version', '?')}", f"geohub_id {item.geohub_id}, server version {item.server.get('version', '?')}"))
 
     def _resolve(self, keep: str) -> None:
         index = self.list.currentRow()
@@ -111,7 +112,7 @@ class ConflictDialog(QDialog):
 
 def conflict_label(item: ConflictItem) -> str:
     props = (item.mine.attrs if item.mine else None) or item.server.get("properties") or {}
-    for key in ("nama", "name", "Nama", "Name"):
+    for key in ("nama", "name", tx("Nama", 'Name'), "Name"):
         if props.get(key):
             return str(props[key])
     return item.geohub_id[:8]
@@ -119,13 +120,13 @@ def conflict_label(item: ConflictItem) -> str:
 
 def conflict_table(item: ConflictItem) -> list[tuple[str, str, str]]:
     """(attribute, mine, server) rows for the side-by-side view; geometry first."""
-    deleted = "(dihapus)"
+    deleted = tx("(dihapus)", "(deleted)")
     server_props = item.server.get("properties") or {}
     mine_props = item.mine.attrs if item.mine else {}
     server_geom = item.server.get("geometry")
     mine_geom = item.mine.geometry if item.mine else None
     rows = [(
-        "Geometri",
+        tx("Geometri", 'Geometry'),
         deleted if item.mine is None else _geom_text(mine_geom),
         deleted if item.server.get("deleted") else _geom_text(server_geom),
     )]  # fmt: skip
@@ -133,7 +134,7 @@ def conflict_table(item: ConflictItem) -> list[tuple[str, str, str]]:
         if item.mine is None:
             mine = deleted
         elif key not in mine_props:
-            mine = "(tidak ada di clone)"  # kept as is on the server by either choice
+            mine = tx("(tidak ada di clone)", '(not in the clone)')  # kept as is on the server by either choice
         else:
             mine = _value_text(mine_props[key])
         server = deleted if item.server.get("deleted") else _value_text(server_props.get(key))
@@ -143,7 +144,7 @@ def conflict_table(item: ConflictItem) -> list[tuple[str, str, str]]:
 
 def _geom_text(geom: dict | None) -> str:
     if not geom:
-        return "(tanpa geometri)"
+        return tx("(tanpa geometri)", '(no geometry)')
     text = json.dumps(geom.get("coordinates"))
     return f"{geom.get('type')} {text[:60]}{'…' if len(text) > 60 else ''}"
 

@@ -21,6 +21,7 @@ from ..edit.sync import (
     client_for_clone,
     project_clone_layers,
 )
+from ..i18n import tx
 from ..layer_source import portal_item_url
 
 
@@ -67,7 +68,7 @@ def is_busy(iface, path: str) -> bool:
     """True (and a warning) while another sync task works on the same clone."""
     key = os.path.normcase(os.path.abspath(path))
     if any(getattr(t, "clone_path", None) == key for t in _sync_tasks):
-        iface.messageBar().pushWarning("GeoHub", "Proses sinkron lain untuk clone ini masih berjalan; tunggu sampai selesai.")
+        iface.messageBar().pushWarning("GeoHub", tx("Proses sinkron lain untuk clone ini masih berjalan; tunggu sampai selesai.", 'Another sync for this clone is still running; wait for it to finish.'))
         return True
     return False
 
@@ -80,7 +81,7 @@ def save_pending_layer_edits(parent, path: str) -> bool:
     answer = QMessageBox.question(
         parent,
         "GeoHub",
-        "Ada edit yang belum disimpan di layer clone ini. Simpan edit sekarang?",
+        tx("Ada edit yang belum disimpan di layer clone ini. Simpan edit sekarang?", 'This clone layer has unsaved edits. Save them now?'),
         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
     )
     if answer != QMessageBox.StandardButton.Yes:
@@ -88,7 +89,7 @@ def save_pending_layer_edits(parent, path: str) -> bool:
     for layer in layers:
         if not layer.commitChanges(False):
             QMessageBox.critical(
-                parent, "GeoHub", f"Edit layer {layer.name()} gagal disimpan:\n" + "\n".join(layer.commitErrors())
+                parent, "GeoHub", tx(f"Edit layer {layer.name()} gagal disimpan:\n", f"Could not save the edits of layer {layer.name()}:\n") + "\n".join(layer.commitErrors())
             )
             return False
     return True
@@ -106,8 +107,8 @@ def error_text(exc: Exception | None) -> str:
     """A user-facing sentence for a failed client call."""
     if isinstance(exc, ApiError):
         if exc.status == 0:
-            return f"Tidak dapat menghubungi portal: {exc.message}"
+            return tx(f"Tidak dapat menghubungi portal: {exc.message}", f"Cannot reach the portal: {exc.message}")
         if exc.status == 403:
-            return f"Tidak diizinkan: {exc.message}"
-        return f"Portal menolak ({exc.status}): {exc.message}"
-    return str(exc) if exc is not None else "kesalahan tidak dikenal"
+            return tx(f"Tidak diizinkan: {exc.message}", f"Not allowed: {exc.message}")
+        return tx(f"Portal menolak ({exc.status}): {exc.message}", f"The portal refused ({exc.status}): {exc.message}")
+    return str(exc) if exc is not None else tx("kesalahan tidak dikenal", 'unknown error')

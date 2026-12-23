@@ -31,6 +31,7 @@ from qgis.PyQt.QtCore import QDate, QDateTime, Qt
 from geohub_client import GeoHubClient
 
 from ..edit.push import classify
+from ..i18n import tx
 from ..qgis_compat import field_type_id
 from .schema import (
     batch_ops,
@@ -80,10 +81,10 @@ class PublishResult:
 def prepare_source(layer: QgsVectorLayer, selected_only: bool = False) -> PublishSource:
     """Read what publishing ``layer`` needs. Raises ValueError for a layer that cannot be published."""
     if not layer.isValid():
-        raise ValueError("Layer tidak valid.")
+        raise ValueError(tx("Layer tidak valid.", 'The layer is not valid.'))
     geometry_type = geometry_type_from_wkb(QgsWkbTypes.displayString(layer.wkbType()))
     if not layer.crs().isValid():
-        raise ValueError("Layer tidak punya CRS; atur CRS-nya dulu.")
+        raise ValueError(tx("Layer tidak punya CRS; atur CRS-nya dulu.", 'The layer has no CRS; set it first.'))
     fields = layer.fields()
     usable = [(i, f) for i, f in enumerate(fields) if field_kind(field_type_id(f)) is not None]
     skipped = [f.name() for f in fields if field_kind(field_type_id(f)) is None]
@@ -94,7 +95,7 @@ def prepare_source(layer: QgsVectorLayer, selected_only: bool = False) -> Publis
     ]
     selected = list(layer.selectedFeatureIds()) if selected_only else None
     if selected_only and not selected:
-        raise ValueError("Tidak ada fitur terpilih di layer ini.")
+        raise ValueError(tx("Tidak ada fitur terpilih di layer ini.", 'No features are selected in this layer.'))
     transform = QgsCoordinateTransform(layer.crs(), QgsCoordinateReferenceSystem(WGS84), QgsProject.instance().transformContext())
     count = len(selected) if selected is not None else max(layer.featureCount(), 0)
     return PublishSource(QgsVectorLayerFeatureSource(layer), transform, geometry_type, columns, skipped, count, selected)
@@ -159,7 +160,7 @@ def publish_vector(
         outcome = classify(client.push(asset["id"], batch).get("results", []))
         result.sent += len(outcome.accepted)
         result.rejected += [(feature_id, message or status) for feature_id, status, message in outcome.rejected]
-        result.rejected += [(feature_id, "konflik") for feature_id, _server in outcome.conflicts]
+        result.rejected += [(feature_id, tx("konflik", "conflict")) for feature_id, _server in outcome.conflicts]
         feedback.setProgress(min(100.0, 100.0 * (result.sent + len(result.rejected)) / total))
     result.skipped_geometry = counter["skipped"]
     if result.canceled:

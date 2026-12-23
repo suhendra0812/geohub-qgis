@@ -22,6 +22,7 @@ from ..edit.sync import (
     reclone,
     remove_clone_from_project,
 )
+from ..i18n import tx
 from ..offline.clone import (
     CloneCanceled,
     CloneInfo,
@@ -35,7 +36,7 @@ from ..settings import (
 )
 from .common import _sync_tasks, client_or_warn, html_escape, is_busy, save_pending_layer_edits, start_sync_task
 
-IMPORTED_MESSAGE = "Diimpor dari sumber data — bisa diedit setelah dilepas dari sumber"
+IMPORTED_MESSAGE = tx("Diimpor dari sumber data — bisa diedit setelah dilepas dari sumber", 'Imported from a data source — editable after it is detached from the source')
 _running: set[CloneTask] = set()  # keeps task wrappers alive until they finish
 
 
@@ -44,14 +45,16 @@ class CloneDialog(QDialog):
 
     def __init__(self, asset: dict, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Clone untuk edit")
-        title = QLabel(f"Dataset: <b>{html_escape(asset.get('title') or asset['id'])}</b>")
+        self.setWindowTitle(tx("Clone untuk edit", 'Clone for editing'))
+        title = QLabel(tx(f"Dataset: <b>{html_escape(asset.get('title') or asset['id'])}</b>", f"Dataset: <b>{html_escape(asset.get('title') or asset['id'])}</b>"))
         self.folder_widget = QgsFileWidget()
         self.folder_widget.setStorageMode(QgsFileWidget.StorageMode.GetDirectory)
         self.folder_widget.setFilePath(default_clone_folder())
         note = QLabel(
-            "Seluruh data yang boleh Anda baca diunduh ke GeoPackage baru di folder ini. "
+            tx(
+"Seluruh data yang boleh Anda baca diunduh ke GeoPackage baru di folder ini. "
             "Fitur GeometryCollection tidak ikut di-clone."
+, 'All data you may read is downloaded into a new GeoPackage in this folder. GeometryCollection features are not cloned.')
         )
         note.setWordWrap(True)
         form = QFormLayout()
@@ -72,12 +75,12 @@ class CloneDialog(QDialog):
     def _accept(self) -> None:
         folder = self.folder()
         if not folder:
-            QMessageBox.warning(self, "GeoHub", "Pilih folder tujuan.")
+            QMessageBox.warning(self, "GeoHub", tx("Pilih folder tujuan.", 'Choose a destination folder.'))
             return
         try:
             os.makedirs(folder, exist_ok=True)
         except OSError as exc:
-            QMessageBox.critical(self, "GeoHub", f"Folder tidak dapat dibuat: {exc}")
+            QMessageBox.critical(self, "GeoHub", tx(f"Folder tidak dapat dibuat: {exc}", f"The folder could not be created: {exc}"))
             return
         self.accept()
 
@@ -92,10 +95,10 @@ def start_clone(iface, connection: Connection, asset: dict) -> None:
     def done(info: CloneInfo | None, error: Exception | None) -> None:
         _running.discard(task)
         if isinstance(error, CloneCanceled):
-            bar.pushInfo("GeoHub", "Clone dibatalkan.")
+            bar.pushInfo("GeoHub", tx("Clone dibatalkan.", 'Clone canceled.'))
             return
         if error is not None or info is None:
-            bar.pushCritical("GeoHub", f"Clone gagal: {clone_error_text(error)}")
+            bar.pushCritical("GeoHub", tx(f"Clone gagal: {clone_error_text(error)}", f"Clone failed: {clone_error_text(error)}"))
             return
         clone_finished_messages(iface, info)
 
@@ -109,24 +112,24 @@ def clone_finished_messages(iface, info: CloneInfo) -> None:
     bar = iface.messageBar()
     meta = open_clone(info.path)
     layers = add_clone_to_project(info.path)
-    bar.pushSuccess("GeoHub", f"Clone selesai: {len(layers)} layer di {info.path}")
+    bar.pushSuccess("GeoHub", tx(f"Clone selesai: {len(layers)} layer di {info.path}", f"Clone finished: {len(layers)} layers in {info.path}"))
     if info.skipped:
-        bar.pushWarning("GeoHub", f"{info.skipped} fitur GeometryCollection tidak di-clone.")
+        bar.pushWarning("GeoHub", tx(f"{info.skipped} fitur GeometryCollection tidak di-clone.", f"{info.skipped} GeometryCollection features were not cloned."))
     if info.dropped:
         bar.pushWarning(
             "GeoHub",
-            f"{len(info.dropped)} properti tidak di-clone karena namanya bentrok dengan kolom lain: {', '.join(info.dropped)}",
+            tx(f"{len(info.dropped)} properti tidak di-clone karena namanya bentrok dengan kolom lain: {', '.join(info.dropped)}", f"{len(info.dropped)} properties were not cloned because their names clash with other columns: {', '.join(info.dropped)}"),
         )
     if meta.imported:
         bar.pushWarning("GeoHub", IMPORTED_MESSAGE)
     elif not meta.can_write:
-        bar.pushInfo("GeoHub", "Anda hanya punya akses baca ke dataset ini; clone dibuka hanya baca.")
+        bar.pushInfo("GeoHub", tx("Anda hanya punya akses baca ke dataset ini; clone dibuka hanya baca.", 'You only have read access to this dataset; the clone is read-only.'))
 
 
 def clone_error_text(error: Exception | None) -> str:
     if isinstance(error, ApiError):
         return f"{error.status}: {error.message}" if error.status else error.message
-    return str(error) if error else "kesalahan tidak diketahui"
+    return str(error) if error else tx("kesalahan tidak diketahui", 'unknown error')
 
 
 def start_reclone(iface, path: str, on_done=None) -> None:
@@ -142,9 +145,11 @@ def start_reclone(iface, path: str, on_done=None) -> None:
         return
     answer = QMessageBox.question(
         parent,
-        "Clone ulang",
-        "GeoPackage clone ini akan dibangun ulang dari GeoHub. Edit yang belum dikirim dibawa ke clone baru "
-        "berdasarkan geohub_id. Lanjutkan?",
+        tx("Clone ulang", 'Re-clone'),
+        tx(
+"GeoPackage clone ini akan dibangun ulang dari GeoHub. Edit yang belum dikirim dibawa ke clone baru "
+        "berdasarkan geohub_id. Lanjutkan?"
+, 'This clone GeoPackage will be rebuilt from GeoHub. Unsent edits are carried over to the new clone by geohub_id. Continue?'),
         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
     )
     if answer != QMessageBox.StandardButton.Yes:
@@ -158,13 +163,13 @@ def start_reclone(iface, path: str, on_done=None) -> None:
         if error is not None or info is None:
             add_clone_to_project(path)
             if isinstance(error, CloneCanceled):
-                bar.pushInfo("GeoHub", "Clone ulang dibatalkan.")
+                bar.pushInfo("GeoHub", tx("Clone ulang dibatalkan.", 'Re-clone canceled.'))
             else:
-                bar.pushCritical("GeoHub", f"Clone ulang gagal: {clone_error_text(error)}")
+                bar.pushCritical("GeoHub", tx(f"Clone ulang gagal: {clone_error_text(error)}", f"Re-clone failed: {clone_error_text(error)}"))
             return
         clone_finished_messages(iface, info)
         if on_done is not None:
             on_done(info)
 
-    task = SyncTask(f"Clone ulang {meta.title}", lambda feedback: reclone(path, client, feedback), done)
+    task = SyncTask(tx(f"Clone ulang {meta.title}", f"Re-clone {meta.title}"), lambda feedback: reclone(path, client, feedback), done)
     start_sync_task(task, path)

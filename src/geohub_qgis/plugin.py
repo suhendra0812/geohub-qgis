@@ -13,6 +13,7 @@ from qgis.PyQt.QtWidgets import QAction, QMenu, QMessageBox
 from . import freeze_watch, log
 from .browser.provider import GeoHubDataItemProvider, GeoHubGuiProvider
 from .edit.sync import project_clone_paths
+from .i18n import tx
 from .layer_auth import layer_target, rekey_project_layers
 from .layer_source import TILE_PROVIDER
 from .offline.clone import layer_clone_path, open_clone
@@ -29,8 +30,8 @@ from .ui.push_edits_dialog import start_push
 from .ui.search_dock import SearchDock
 
 CONTEXT_MENU = "GeoHub"
-NO_CLONE = "Pilih salah satu layer clone GeoHub di panel Layers terlebih dahulu."
-NO_ITEM = "Pilih layer GeoHub (layer OGC atau clone) di panel Layers terlebih dahulu."
+NO_CLONE = tx("Pilih salah satu layer clone GeoHub di panel Layers terlebih dahulu.", 'Select a GeoHub clone layer in the Layers panel first.')
+NO_ITEM = tx("Pilih layer GeoHub (layer OGC atau clone) di panel Layers terlebih dahulu.", 'Select a GeoHub layer (OGC layer or clone) in the Layers panel first.')
 
 
 def plugin_version() -> str:
@@ -70,33 +71,33 @@ class GeoHubPlugin:
         main = self.iface.mainWindow()
         self.actions = ItemActions(self.iface, start_clone, self._refresh_browser)
         self.menu = QMenu("GeoHub", main)
-        self.connect_action = QAction("Hubungkan…", main)
+        self.connect_action = QAction(tx("Hubungkan…", 'Connect…'), main)
         self.connect_action.triggered.connect(lambda: self.show_connect_dialog())
-        self.search_action = QAction("Cari di GeoHub…", main)
+        self.search_action = QAction(tx("Cari di GeoHub…", 'Search GeoHub…'), main)
         self.search_action.triggered.connect(self.show_search)
-        self.properties_action = QAction("Properti item GeoHub…", main)
+        self.properties_action = QAction(tx("Properti item GeoHub…", 'GeoHub item properties…'), main)
         self.properties_action.triggered.connect(lambda: self._on_item(self.actions.properties))
-        self.sharing_action = QAction("Berbagi…", main)
+        self.sharing_action = QAction(tx("Berbagi…", 'Share…'), main)
         self.sharing_action.triggered.connect(lambda: self._on_item(self.actions.sharing))
-        self.portal_action = QAction("Buka di portal", main)
+        self.portal_action = QAction(tx("Buka di portal", 'Open in portal'), main)
         self.portal_action.triggered.connect(lambda: self._on_item(self.actions.open_in_portal))
-        self.clone_layer_action = QAction("Clone untuk edit…", main)
+        self.clone_layer_action = QAction(tx("Clone untuk edit…", 'Clone for editing…'), main)
         self.clone_layer_action.triggered.connect(self._clone_active_layer)
-        self.publish_action = QAction("Publikasikan layer ke GeoHub…", main)
+        self.publish_action = QAction(tx("Publikasikan layer ke GeoHub…", 'Publish layer to GeoHub…'), main)
         self.publish_action.triggered.connect(lambda: self.publish_layer(self.iface.activeLayer()))
-        self.publish_map_action = QAction("Simpan proyek sebagai peta GeoHub…", main)
+        self.publish_map_action = QAction(tx("Simpan proyek sebagai peta GeoHub…", 'Save project as GeoHub map…'), main)
         self.publish_map_action.triggered.connect(lambda: self.publish_map())
-        self.other_form_action = QAction("Tambahkan sebagai vector tile", main)
+        self.other_form_action = QAction(tx("Tambahkan sebagai vector tile", 'Add as vector tiles'), main)
         self.other_form_action.triggered.connect(self._add_other_form)
-        self.push_action = QAction("Kirim edit", main)
+        self.push_action = QAction(tx("Kirim edit", 'Push edits'), main)
         self.push_action.triggered.connect(lambda: self._on_clone(start_push))
-        self.pull_action = QAction("Ambil terbaru", main)
+        self.pull_action = QAction(tx("Ambil terbaru", 'Pull latest'), main)
         self.pull_action.triggered.connect(lambda: self._on_clone(start_pull))
-        self.conflicts_action = QAction("Konflik…", main)
+        self.conflicts_action = QAction(tx("Konflik…", 'Conflicts…'), main)
         self.conflicts_action.triggered.connect(lambda: self._on_clone(show_conflicts))
-        self.reclone_action = QAction("Clone ulang", main)
+        self.reclone_action = QAction(tx("Clone ulang", 'Re-clone'), main)
         self.reclone_action.triggered.connect(lambda: self._on_clone(start_reclone))
-        self.about_action = QAction("Tentang", main)
+        self.about_action = QAction(tx("Tentang", 'About'), main)
         self.about_action.triggered.connect(self._show_about)
 
         self.menu.addAction(self.connect_action)
@@ -257,7 +258,7 @@ class GeoHubPlugin:
         if self.other_form_action is not None:
             self.other_form_action.setEnabled(target is not None)
             tiles = target is not None and self.iface.activeLayer().providerType() == TILE_PROVIDER
-            self.other_form_action.setText("Tambahkan sebagai layer fitur" if tiles else "Tambahkan sebagai vector tile")
+            self.other_form_action.setText(tx("Tambahkan sebagai layer fitur", 'Add as feature layer') if tiles else tx("Tambahkan sebagai vector tile", 'Add as vector tiles'))
         self._fill_context_menu()
 
     def _on_clone(self, handler) -> None:
@@ -277,7 +278,7 @@ class GeoHubPlugin:
         """A project saved before *Keluar*/*Masuk* names API keys that are gone; use the current ones."""
         changed = sum(rekey_project_layers(c) for c in load_connections() if c.authcfg)
         if changed:
-            self.iface.messageBar().pushInfo("GeoHub", f"{changed} layer GeoHub memakai API key koneksi yang sekarang.")
+            self.iface.messageBar().pushInfo("GeoHub", tx(f"{changed} layer GeoHub memakai API key koneksi yang sekarang.", f"{changed} GeoHub layers now use the connection's current API key."))
 
     def _on_item(self, handler) -> None:
         item = self.current_item()
@@ -287,7 +288,7 @@ class GeoHubPlugin:
         connection, asset_id, _title = item
         if not connection.authcfg:
             self.iface.messageBar().pushWarning(
-                "GeoHub", f"Koneksi '{connection.name}' sudah keluar. Masuk lagi lewat Browser > GeoHub."
+                "GeoHub", tx(f"Koneksi '{connection.name}' sudah keluar. Masuk lagi lewat Browser > GeoHub.", f"Connection '{connection.name}' is signed out. Sign in again via Browser > GeoHub.")
             )
             return
         handler(connection, asset_id)
@@ -350,5 +351,5 @@ class GeoHubPlugin:
 
     def _show_about(self):
         QMessageBox.information(
-            self.iface.mainWindow(), "Tentang GeoHub", f"GeoHub QGIS plugin versi {plugin_version()}"
+            self.iface.mainWindow(), tx("Tentang GeoHub", 'About GeoHub'), tx(f"GeoHub QGIS plugin versi {plugin_version()}", f"GeoHub QGIS plugin version {plugin_version()}")
         )
